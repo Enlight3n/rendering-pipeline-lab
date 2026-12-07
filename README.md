@@ -1,4 +1,4 @@
-# Learn CPU Rendering
+# Rendering Pipeline Lab
 
 自学 CPU 软件光栅化管线的交互式图形学与数学证明笔记。零构建依赖，直接用浏览器双击打开 `index.html` 即可交互（支持深色 / 浅色双主题切换与本地偏好记忆）。
 
