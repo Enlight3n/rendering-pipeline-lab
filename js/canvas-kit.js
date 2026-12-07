@@ -302,8 +302,8 @@ window.RenderLab = (() => {
     return hits;
   }
 
-  // 绑定顶栏静态主题切换按钮 & 左侧目录滚动高亮
-  document.addEventListener('DOMContentLoaded', () => {
+  // 绑定顶栏静态主题切换按钮、左侧目录滚动高亮与正文引用浮窗
+  function initUI() {
     let btn = document.querySelector('.top nav .theme-btn');
     if (!btn) {
       const nav = document.querySelector('.top nav');
@@ -314,7 +314,8 @@ window.RenderLab = (() => {
         nav.appendChild(btn);
       }
     }
-    if (btn) {
+    if (btn && !btn.dataset.themeBound) {
+      btn.dataset.themeBound = '1';
       btn.addEventListener('click', () => {
         const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
         document.documentElement.dataset.theme = next;
@@ -324,23 +325,292 @@ window.RenderLab = (() => {
     }
 
     const links = Array.from(document.querySelectorAll('.side-toc a[href^="#"]'));
-    if (!links.length) return;
-    const targets = links
-      .map((a) => ({ a, el: document.querySelector(a.getAttribute('href')) }))
-      .filter((item) => item.el);
+    if (links.length) {
+      const targets = links
+        .map((a) => ({ a, el: document.querySelector(a.getAttribute('href')) }))
+        .filter((item) => item.el);
 
-    function updateActive() {
-      let current = targets[0];
-      for (const item of targets) {
-        if (item.el.getBoundingClientRect().top <= 140) current = item;
+      function updateActive() {
+        let current = targets[0];
+        for (const item of targets) {
+          if (item.el.getBoundingClientRect().top <= 145) current = item;
+        }
+        links.forEach((l) => l.classList.remove('active'));
+        current?.a.classList.add('active');
       }
-      links.forEach((l) => l.classList.remove('active'));
-      current?.a.classList.add('active');
+
+      window.addEventListener('scroll', updateActive, { passive: true });
+      updateActive();
     }
 
-    window.addEventListener('scroll', updateActive, { passive: true });
-    updateActive();
-  });
+    // 自动识别正文中的同章与跨章“定义/性质/引理/命题/问题/约定/辨析 X.Y”引用：悬停预览公式 + 点击跳转高亮
+    const docMain = document.querySelector('.doc-main');
+    if (docMain && !docMain.dataset.refBound) {
+      docMain.dataset.refBound = '1';
+
+      const CHAPTER_PAGES = {
+        '1': 'vectors.html',
+        '2': 'matrix.html',
+        '3': 'camera.html',
+        '4': 'projection.html'
+      };
+
+      const CROSS_REF_ANCHORS = {
+        '定义 1.1': 'def-dot', '性质 1.2': 'prop-dot', '定义 1.3': 'def-cross', '性质 1.4': 'prop-cross',
+        '引理 1.5': 'lemma-cs', '引理 1.6': 'lemma-angle', '引理 1.7': 'lemma-cross-orth',
+        '引理 1.8': 'lemma-lagrange', '引理 1.9': 'lemma-triple', '问题 1.10': 'prob-proj',
+        '约定 1.11': 'handedness', '问题 1.12': 'prob-camera-basis',
+        '定义 2.1': 'def-matrix', '性质 2.2': 'prop-mul', '定义 2.3': 'def-linear',
+        '引理 2.4': 'lemma-transpose', '引理 2.5': 'lemma-ortho', '引理 2.6': 'lemma-block',
+        '引理 2.7': 'lemma-det', '约定 2.8': 'homogeneous', '问题 2.9': 'normal-matrix',
+        '定义 3.1': 'convention', '引理 3.2': 'lemma-rot', '引理 3.3': 'lemma-ortho-prod',
+        '问题 3.4': 'euler', '辨析 3.5': 'euler-intrinsic', '问题 3.6': 'view-matrix',
+        '定义 4.1': 'frustum', '引理 4.2': 'lemma-nonlinear', '问题 4.3': 'xy-solve',
+        '问题 4.4': 'depth', '问题 4.5': 'matrix', '辨析 4.6': 'clip-why'
+      };
+
+      const boxMap = new Map();
+      docMain.querySelectorAll('.math-box[id]').forEach((box) => {
+        const tag = box.querySelector('.math-box-title .tag');
+        if (!tag) return;
+        const key = tag.textContent.trim().replace(/\s+/g, ' ');
+        boxMap.set(key, box);
+      });
+
+      const currentFile = (location.pathname.split('/').pop() || '').toLowerCase();
+      const remoteCache = new Map();
+
+      function loadRemoteBox(page, key) {
+        if (!remoteCache.has(page)) {
+          remoteCache.set(
+            page,
+            fetch(page)
+              .then((res) => (res.ok ? res.text() : Promise.reject(new Error('HTTP ' + res.status))))
+              .then((html) => {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const map = new Map();
+                doc.querySelectorAll('.math-box[id]').forEach((box) => {
+                  const tag = box.querySelector('.math-box-title .tag');
+                  if (!tag) return;
+                  const k = tag.textContent.trim().replace(/\s+/g, ' ');
+                  map.set(k, box);
+                });
+                return map;
+              })
+              .catch(() => new Map())
+          );
+        }
+        return remoteCache.get(page).then((map) => map.get(key) || null);
+      }
+
+      const refTestRe = /(定义|性质|引理|命题|问题|约定|辨析)\s*(\d+)\.(\d+)/;
+      const refGlobalRe = /(定义|性质|引理|命题|问题|约定|辨析)\s*(\d+)\.(\d+)/g;
+      const textNodes = [];
+      const walker = document.createTreeWalker(docMain, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue || !refTestRe.test(node.nodeValue)) continue;
+        const parent = node.parentElement;
+        if (!parent || parent.closest('.math-box-title, .katex, a, button, script, style, svg, code')) continue;
+        textNodes.push(node);
+      }
+
+      textNodes.forEach((txt) => {
+        const ownBox = txt.parentElement?.closest('.math-box');
+        const str = txt.nodeValue;
+        let last = 0;
+        let changed = false;
+        const frag = document.createDocumentFragment();
+        for (const m of str.matchAll(refGlobalRe)) {
+          const kind = m[1];
+          const chap = m[2];
+          const num = m[3];
+          const key = `${kind} ${chap}.${num}`;
+          const localTarget = boxMap.get(key);
+          const targetPage = CHAPTER_PAGES[chap];
+          const anchorId = localTarget?.id || CROSS_REF_ANCHORS[key];
+          if (!anchorId || (!localTarget && !targetPage)) continue;
+          if (localTarget && localTarget === ownBox) continue;
+
+          const idx = m.index ?? 0;
+          if (idx > last) frag.appendChild(document.createTextNode(str.slice(last, idx)));
+          const a = document.createElement('a');
+          a.className = 'math-ref';
+          a.dataset.refKey = key;
+          if (localTarget || targetPage === currentFile) {
+            a.href = `#${anchorId}`;
+          } else {
+            a.href = `${targetPage}#${anchorId}`;
+            a.dataset.refPage = targetPage;
+            a.dataset.refChap = chap;
+          }
+          a.textContent = m[0];
+          frag.appendChild(a);
+          last = idx + m[0].length;
+          changed = true;
+        }
+        if (changed) {
+          if (last < str.length) frag.appendChild(document.createTextNode(str.slice(last)));
+          txt.parentNode.replaceChild(frag, txt);
+        }
+      });
+
+      const tooltip = document.createElement('div');
+      tooltip.className = 'ref-tooltip';
+      tooltip.setAttribute('role', 'tooltip');
+      document.body.appendChild(tooltip);
+
+      let hideTimer = null;
+      let currentAnchor = null;
+      let renderToken = 0;
+      const clearHide = () => {
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+      };
+      const scheduleHide = () => {
+        clearHide();
+        hideTimer = setTimeout(() => {
+          tooltip.classList.remove('visible');
+          currentAnchor = null;
+        }, 150);
+      };
+
+      const positionTooltip = (anchor) => {
+        const rect = anchor.getBoundingClientRect();
+        const tipRect = tooltip.getBoundingClientRect();
+        const pad = 12;
+        let left = rect.left + rect.width / 2 - tipRect.width / 2;
+        left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
+        let top = rect.top - tipRect.height - 10;
+        if (top < 64) top = rect.bottom + 10;
+        if (top + tipRect.height > window.innerHeight - pad) {
+          top = Math.max(64, window.innerHeight - tipRect.height - pad);
+        }
+        tooltip.style.left = `${Math.round(left)}px`;
+        tooltip.style.top = `${Math.round(top)}px`;
+        tooltip.classList.add('visible');
+      };
+
+      const fillTooltipFromBox = (anchor, target, isRemote) => {
+        tooltip.className = 'ref-tooltip';
+        ['def', 'prop', 'prob', 'note'].forEach((cls) => {
+          if (target.classList.contains(cls)) tooltip.classList.add(cls);
+        });
+        tooltip.innerHTML = '';
+
+        Array.from(target.children).forEach((child) => {
+          if (child.matches('.proof-box, .box-usage, svg.diagram-svg')) return;
+          const clone = child.cloneNode(true);
+          clone.querySelectorAll?.('a.math-ref').forEach((sub) => {
+            sub.replaceWith(document.createTextNode(sub.textContent || ''));
+          });
+          tooltip.appendChild(clone);
+        });
+
+        if (isRemote && typeof window.renderMathInElement === 'function') {
+          window.renderMathInElement(tooltip, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '\\(', right: '\\)', display: false }
+            ]
+          });
+        }
+
+        const foot = document.createElement('div');
+        foot.className = 'ref-tip-foot';
+        foot.textContent = isRemote
+          ? `跨章引用（第 ${anchor.dataset.refChap} 章）· 点击跳转完整证明`
+          : '点击跳转到完整证明';
+        tooltip.appendChild(foot);
+        positionTooltip(anchor);
+      };
+
+      const showTooltip = (anchor) => {
+        const key = anchor.dataset.refKey;
+        const page = anchor.dataset.refPage;
+        clearHide();
+        currentAnchor = anchor;
+        const token = ++renderToken;
+
+        const localTarget = boxMap.get(key);
+        if (localTarget) {
+          fillTooltipFromBox(anchor, localTarget, false);
+          return;
+        }
+        if (page) {
+          loadRemoteBox(page, key).then((remoteBox) => {
+            if (token !== renderToken || currentAnchor !== anchor) return;
+            if (remoteBox) {
+              fillTooltipFromBox(anchor, remoteBox, true);
+            } else {
+              tooltip.className = 'ref-tooltip';
+              tooltip.innerHTML = `<div class="ref-tip-foot" style="border:0;margin:0;padding:0;">点击前往第 ${anchor.dataset.refChap} 章查看 ${key}</div>`;
+              positionTooltip(anchor);
+            }
+          });
+        }
+      };
+
+      tooltip.addEventListener('mouseenter', clearHide);
+      tooltip.addEventListener('mouseleave', scheduleHide);
+
+      docMain.addEventListener('mouseover', (e) => {
+        const a = e.target?.closest?.('a.math-ref');
+        if (a && a !== currentAnchor) showTooltip(a);
+      });
+      docMain.addEventListener('mouseout', (e) => {
+        const a = e.target?.closest?.('a.math-ref');
+        if (a && !a.contains(e.relatedTarget)) scheduleHide();
+      });
+      docMain.addEventListener('focusin', (e) => {
+        const a = e.target?.closest?.('a.math-ref');
+        if (a) showTooltip(a);
+      });
+      docMain.addEventListener('focusout', (e) => {
+        const a = e.target?.closest?.('a.math-ref');
+        if (a) scheduleHide();
+      });
+      docMain.addEventListener('click', (e) => {
+        const a = e.target?.closest?.('a.math-ref');
+        if (!a || a.dataset.refPage) return;
+        const target = boxMap.get(a.dataset.refKey);
+        if (!target) return;
+        e.preventDefault();
+        tooltip.classList.remove('visible');
+        currentAnchor = null;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        history.replaceState(null, '', `#${target.id}`);
+        target.classList.remove('ref-flash');
+        void target.offsetWidth;
+        target.classList.add('ref-flash');
+        setTimeout(() => target.classList.remove('ref-flash'), 1400);
+      });
+
+      window.addEventListener('scroll', () => {
+        tooltip.classList.remove('visible');
+        currentAnchor = null;
+      }, { passive: true });
+
+      // 跨章跳到带 hash 的锚点时，自动给目标卡片闪一下高亮
+      if (location.hash) {
+        const arrival = document.getElementById(location.hash.slice(1));
+        if (arrival?.classList.contains('math-box')) {
+          setTimeout(() => {
+            arrival.classList.add('ref-flash');
+            setTimeout(() => arrival.classList.remove('ref-flash'), 1500);
+          }, 120);
+        }
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initUI);
+  } else {
+    initUI();
+  }
 
   return { getTheme, setupHiDPI, drawGrid, drawArrow, drawRightAngle, drawHandle, bindDragHandles, renderSceneGizmo };
 })();

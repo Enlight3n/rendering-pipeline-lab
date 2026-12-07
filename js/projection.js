@@ -385,8 +385,7 @@
       [btnSpaceNdc, 'ndc']
     ].forEach(([btn, key]) => {
       if (!btn) return;
-      btn.style.borderColor = next === key ? 'var(--cyan)' : 'var(--line-strong)';
-      btn.style.color = next === key ? 'var(--cyan)' : 'var(--ink)';
+      btn.classList.toggle('active', next === key);
     });
     render();
   }
@@ -398,10 +397,8 @@
   function setViewProj(ortho) {
     isOrtho = ortho;
     if (btnViewOrtho && btnViewPersp) {
-      btnViewOrtho.style.borderColor = ortho ? 'var(--cyan)' : 'var(--line-strong)';
-      btnViewOrtho.style.color = ortho ? 'var(--cyan)' : 'var(--ink)';
-      btnViewPersp.style.borderColor = !ortho ? 'var(--cyan)' : 'var(--line-strong)';
-      btnViewPersp.style.color = !ortho ? 'var(--cyan)' : 'var(--ink)';
+      btnViewOrtho.classList.toggle('active', ortho);
+      btnViewPersp.classList.toggle('active', !ortho);
     }
     render();
   }
@@ -413,10 +410,8 @@
     fovAxis = next;
     if (fovAxisLabel) fovAxisLabel.textContent = next === 'vertical' ? '垂直 FOV' : '水平 FOV';
     if (btnFovV && btnFovH) {
-      btnFovV.style.borderColor = next === 'vertical' ? 'var(--cyan)' : 'var(--line-strong)';
-      btnFovV.style.color = next === 'vertical' ? 'var(--cyan)' : 'var(--ink)';
-      btnFovH.style.borderColor = next === 'horizontal' ? 'var(--cyan)' : 'var(--line-strong)';
-      btnFovH.style.color = next === 'horizontal' ? 'var(--cyan)' : 'var(--ink)';
+      btnFovV.classList.toggle('active', next === 'vertical');
+      btnFovH.classList.toggle('active', next === 'horizontal');
     }
     render();
   }

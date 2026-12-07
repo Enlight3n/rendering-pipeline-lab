@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>向量 · Rendering Pipeline Lab</title>
-  <meta name="description" content="交互式推导三维向量点积、垂直投影、叉积平行四边形面积以及左右手坐标系约定。">
+  <meta name="description" content="从零公理化推导三维向量点积、叉积、余弦定理一致性、向量三重积，并求解正交投影与左手系相机三轴构造。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
   <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/site.css?v=2">
 </head>
 <body>
   <header class="top">
@@ -26,32 +26,221 @@
     <aside class="side-toc" aria-label="本页目录">
       <p class="side-toc-title">本页目录</p>
       <ul>
-        <li><a href="#sec-lab">交互实验</a></li>
-        <li><a href="#sec-dot">点积、长度与夹角</a></li>
-        <li><a href="#sec-cross">叉积与平行四边形面积</a></li>
-        <li><a href="#handedness">左手系、右手系与主流引擎</a></li>
-        <li><a href="#sec-hand-lab">3D 手性交互</a></li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-def">一、定义与基础性质</a>
+          <ul class="toc-sub">
+            <li><a href="#def-dot">1.1 向量、点积与长度</a></li>
+            <li><a href="#prop-dot">1.2 点积基础性质</a></li>
+            <li><a href="#def-cross">1.3 三维向量叉积</a></li>
+            <li><a href="#prop-cross">1.4 叉积性质与标准基</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-lemma">二、引理与证明</a>
+          <ul class="toc-sub">
+            <li><a href="#lemma-cs">1.5 Cauchy–Schwarz</a></li>
+            <li><a href="#lemma-angle">1.6 夹角与余弦定理</a></li>
+            <li><a href="#lemma-cross-orth">1.7 正交性与共线判别</a></li>
+            <li><a href="#lemma-lagrange">1.8 Lagrange 与面积</a></li>
+            <li><a href="#lemma-triple">1.9 向量三重积</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-app">三、图形学问题与求解</a>
+          <ul class="toc-sub">
+            <li><a href="#prob-proj">1.10 正交分解与投影</a></li>
+            <li><a href="#handedness">1.11 坐标系手性约定</a></li>
+            <li><a href="#prob-camera-basis">1.12 构造相机正交三轴</a></li>
+          </ul>
+        </li>
       </ul>
     </aside>
 
     <div class="doc-main">
       <p class="kicker">CHAPTER 01 · 空间基石</p>
       <h1>向量、投影与左手系叉积</h1>
-      <p class="lede">从代数分量出发定义点积与叉积，严格推导出夹角、垂直投影、平行四边形面积以及三维坐标系的手性。</p>
+      <p class="lede">从实数分量运算出发，按“定义与基础性质 → 引理与证明 → 图形学问题与求解”逐层推导夹角、正交投影、平行四边形面积与左手系相机三轴构造。</p>
       <div class="pipeline-note">
         <span class="badge">为什么重要</span>
-        <span>点积用于计算投影分量与光照夹角余弦；叉积用于从“前向”和“参考上方向”正交化出相机的右轴与上轴，并在后续光栅化中判断三角形绕序与重心面积。</span>
+        <span>点积用于计算投影分量与光照夹角余弦；叉积用于从视线前向与参考上方向正交化出相机的右轴与上轴，并在后续行列式与光栅化中刻画有向面积与绕序。</span>
       </div>
+
+      <!-- ==================== PART 1: 定义与基础性质 ==================== -->
+      <h2 class="statement" id="part-def"><span class="label">PART 1</span>定义与基础性质</h2>
+
+      <section class="math-box def" id="def-dot">
+        <h2 class="math-box-title"><span class="tag">定义 1.1</span><span>三维向量运算、点积与欧氏长度</span></h2>
+        <p>称有序三元实数组 \(u=(u_1,u_2,u_3)\in\mathbb{R}^{3}\) 为<strong>三维向量</strong>，零向量记为 \(\mathbf{0}=(0,0,0)\)。对任意 \(u,v\in\mathbb{R}^{3}\) 与实数 \(c\in\mathbb{R}\)，按分量定义加法、数乘、<strong>点积</strong>与<strong>欧氏长度（模长）</strong>：</p>
+        $$u + v = (u_1+v_1,\; u_2+v_2,\; u_3+v_3), \qquad cu = (cu_1,\; cu_2,\; cu_3),$$
+        $$u\cdot v = u_1v_1 + u_2v_2 + u_3v_3, \qquad |u| = \sqrt{u\cdot u} = \sqrt{u_1^2 + u_2^2 + u_3^2}.$$
+        <p>模长为 \(1\) 的向量称为<strong>单位向量</strong>；若 \(u\neq\mathbf{0}\)，称 \(\hat{u} = u/|u|\) 为 \(u\) 的归一化单位向量。</p>
+      </section>
+
+      <section class="math-box def" id="prop-dot">
+        <h2 class="math-box-title"><span class="tag">性质 1.2</span><span>点积的对称性、双线性性、正定性与齐次模长</span></h2>
+        <p>对任意 \(u,u',v\in\mathbb{R}^{3}\) 与 \(c\in\mathbb{R}\)，点积满足对称性 \(u\cdot v = v\cdot u\)、对两个自变量均线性，且 \(u\cdot u \ge 0\)（等号成立当且仅当 \(u=\mathbf{0}\)）；从而 \(|cu| = |c|\,|u|\)。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>对称性与双线性性。</strong>对称性由实数乘法交换律直接给出。对第一自变量按定义 1.1 展开：</p>
+            $$(u+u')\cdot v = \sum_{i=1}^{3}(u_i+u'_i)v_i = u\cdot v + u'\cdot v, \qquad (cu)\cdot v = \sum_{i=1}^{3}(cu_i)v_i = c\,(u\cdot v).$$
+            <p>结合对称性，对第二自变量同样线性。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>正定性与齐次模长。</strong>\(u\cdot u = u_1^2 + u_2^2 + u_3^2 \ge 0\)，等于 \(0\) 当且仅当每个实分量 \(u_i=0\)（即 \(u=\mathbf{0}\)）。又由双线性性得 \(|cu| = \sqrt{(cu)\cdot(cu)} = \sqrt{c^2(u\cdot u)} = |c|\,|u|\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box def" id="def-cross">
+        <h2 class="math-box-title"><span class="tag">定义 1.3</span><span>三维向量叉积</span></h2>
+        <p>对任意 \(u=(u_1,u_2,u_3),\, v=(v_1,v_2,v_3)\in\mathbb{R}^{3}\)，按分量定义其<strong>叉积</strong> \(u\times v\in\mathbb{R}^{3}\)：</p>
+        $$u\times v = (u_2v_3 - u_3v_2,\; u_3v_1 - u_1v_3,\; u_1v_2 - u_2v_1).$$
+      </section>
+
+      <section class="math-box def" id="prop-cross">
+        <h2 class="math-box-title"><span class="tag">性质 1.4</span><span>叉积的反对称性、双线性性与标准基循环</span></h2>
+        <p>叉积满足反对称性 \(u\times v = -(v\times u)\)（特别地 \(u\times u = \mathbf{0}\)）与双线性性；记标准基 \(e_1=(1,0,0),\, e_2=(0,1,0),\, e_3=(0,0,1)\)，满足轮换循环：</p>
+        $$e_1\times e_2 = e_3, \qquad e_2\times e_3 = e_1, \qquad e_3\times e_1 = e_2.$$
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <p>交换定义 1.3 中的 \(u,v\)，三个分量各自反号，故 \(u\times v = -(v\times u)\)；令 \(v=u\) 得 \(u\times u = -(u\times u) \implies u\times u = \mathbf{0}\)。双线性性由每个分量关于 \(u_i,v_j\) 的实数分配律直接展开即得。代入标准基分量有 \(e_1\times e_2 = (0\cdot 0-0\cdot 1,\; 0\cdot 0-1\cdot 0,\; 1\cdot 1-0\cdot 0) = (0,0,1) = e_3\)，其余两式同理。</p>
+        </div>
+      </section>
+
+      <!-- ==================== PART 2: 引理与证明 ==================== -->
+      <h2 class="statement" id="part-lemma"><span class="label">PART 2</span>引理与证明</h2>
+
+      <section class="math-box prop" id="lemma-cs">
+        <h2 class="math-box-title"><span class="tag">引理 1.5</span><span>Cauchy–Schwarz 不等式</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 引理 1.6（保证 \(\frac{u\cdot v}{|u||v|}\in[-1,1]\)，从而余弦夹角良定义）。</blockquote>
+        <p>对任意 \(u, v \in \mathbb{R}^{3}\)，恒有 \((u\cdot v)^2 \le |u|^2|v|^2\)。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>构造非负二次函数。</strong>若 \(v=\mathbf{0}\)，两边均为 \(0\)。设 \(v\neq\mathbf{0}\)，由性质 1.2 知 \(|v|^2 &gt; 0\)。对任意 \(t\in\mathbb{R}\) 展开：</p>
+            $$0 \le |u+tv|^2 = (u+tv)\cdot(u+tv) = |v|^2 t^2 + 2(u\cdot v)t + |u|^2.$$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>判别式非正。</strong>开口向上的实二次多项式恒非负，故判别式 \(\Delta \le 0\)：</p>
+            $$\Delta = 4(u\cdot v)^2 - 4|v|^2|u|^2 \le 0 \implies (u\cdot v)^2 \le |u|^2|v|^2.$$
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-angle">
+        <h2 class="math-box-title"><span class="tag">引理 1.6</span><span>点积与几何夹角的一致性（余弦定理桥梁）</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 引理 1.8（平行四边形面积公式）、问题 1.10（有向投影长度）与后续光照余弦计算。</blockquote>
+        <p>对任意非零向量 \(u,v\in\mathbb{R}^{3}\)，由引理 1.5 知 \(\frac{u\cdot v}{|u||v|}\in[-1,1]\)，存在唯一 \(\theta\in[0,\pi]\) 使 \(\cos\theta = \frac{u\cdot v}{|u||v|}\)。在笛卡尔坐标系下，该代数角 \(\theta\) 与 \(u,v\) 在欧几里得空间中的几何夹角完全一致；特别地，\(u\cdot v = 0\) 当且仅当 \(u\) 与 \(v\) <strong>垂直（正交）</strong>。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>纯代数展开差向量长度平方。</strong>由性质 1.2 的双线性性与对称性：</p>
+            $$|u-v|^2 = (u-v)\cdot(u-v) = u\cdot u - 2(u\cdot v) + v\cdot v = |u|^2 + |v|^2 - 2(u\cdot v).$$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>对照欧几里得余弦定理。</strong>在笛卡尔直角坐标系中，由勾股定理知原点、\(u\) 终点、\(v\) 终点三点构成三角形的三边长恰好为 \(|u|, |v|, |u-v|\)。记两边 \(u,v\) 的几何夹角为 \(\theta_{\text{geom}}\in[0,\pi]\)，由平面余弦定理：</p>
+            $$|u-v|^2 = |u|^2 + |v|^2 - 2|u||v|\cos\theta_{\text{geom}}.$$
+            <p>与 STEP 1 比较消去 \(|u|^2+|v|^2\) 得 \(u\cdot v = |u||v|\cos\theta_{\text{geom}}\)。因 \(\cos\) 在 \([0,\pi]\) 上严格单调递减，必有 \(\theta = \theta_{\text{geom}}\)；当 \(u\cdot v=0\) 时 \(\cos\theta=0 \iff \theta=\pi/2\)（垂直）。记 \(\sin\theta = \sqrt{1-\cos^2\theta} \ge 0\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-cross-orth">
+        <h2 class="math-box-title"><span class="tag">引理 1.7</span><span>叉积正交性与共线充要条件</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 1.12（构造正交相机轴与拦截退化视线）、第 2 章引理 2.5（正交矩阵右逆）与引理 2.7（二维行列式不可逆判别）。</blockquote>
+        <p>对任意 \(u,v\in\mathbb{R}^{3}\)：</p>
+        <ul class="def-list">
+          <li><span class="def-key">正交性</span>\(u\times v\) 同时垂直于 \(u\) 与 \(v\)，即 \(u\cdot(u\times v)=0\) 且 \(v\cdot(u\times v)=0\)。</li>
+          <li><span class="def-key">共线判别</span>\(u\times v = \mathbf{0}\) 当且仅当 \(u,v\) 共线（即存在 \(\lambda\in\mathbb{R}\) 使 \(u=\lambda v\) 或 \(v=\lambda u\)）。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>验证正交性。</strong>按定义 1.1 与定义 1.3 直接展开，六项两两抵消：</p>
+            $$u\cdot(u\times v) = u_1(u_2v_3-u_3v_2) + u_2(u_3v_1-u_1v_3) + u_3(u_1v_2-u_2v_1) = 0.$$
+            <p>再由性质 1.4 反对称性，\(v\cdot(u\times v) = -v\cdot(v\times u) = 0\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>证明共线充要条件。</strong><em>充分性</em>：若 \(v=\lambda u\)，由性质 1.4 得 \(u\times v = \lambda(u\times u) = \mathbf{0}\)（\(u=\lambda v\) 同理）。<em>必要性</em>：若 \(u\times v=\mathbf{0}\)，按定义 1.3 知对任意下标 \(i,j\in\{1,2,3\}\) 均有 \(u_i v_j = u_j v_i\)。若 \(u=\mathbf{0}\)，取 \(\lambda=0\) 即有 \(u=0\cdot v\)；若 \(u\neq\mathbf{0}\)，必有某个分量 \(u_k\neq 0\)，令 \(\lambda = v_k/u_k\)，则对每个 \(j\) 有 \(v_j = (v_k/u_k)u_j = \lambda u_j\)，即 \(v=\lambda u\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-lagrange">
+        <h2 class="math-box-title"><span class="tag">引理 1.8</span><span>Lagrange 恒等式与平行四边形面积</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 1.12（验证相机上轴自动为单位长）、第 2 章引理 2.7（二维行列式面积意义）与后续光栅化三角形重心面积。</blockquote>
+        <p>对任意 \(u,v\in\mathbb{R}^{3}\)，恒有 \(|u\times v|^2 = |u|^2|v|^2 - (u\cdot v)^2\)。当 \(u,v\neq\mathbf{0}\) 时，\(|u\times v| = |u||v|\sin\theta\)，等于 \(u,v\) 所张成平行四边形的面积。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>代数恒等式展开。</strong>由定义 1.1 与定义 1.3 直接展开左边：</p>
+            $$|u\times v|^2 = (u_2v_3-u_3v_2)^2 + (u_3v_1-u_1v_3)^2 + (u_1v_2-u_2v_1)^2 = \sum_{i\neq j} u_i^2v_j^2 - 2\sum_{i&lt;j} u_iu_jv_iv_j.$$
+            <p>而右边 \(\bigl(\sum_i u_i^2\bigr)\bigl(\sum_j v_j^2\bigr) - \bigl(\sum_i u_iv_i\bigr)^2\) 展开后对角项 \(u_i^2v_i^2\) 完全相消，余项与左边逐项相等。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>导出面积公式。</strong>代入引理 1.6 的 \(u\cdot v = |u||v|\cos\theta\)，得 \(|u\times v|^2 = |u|^2|v|^2(1-\cos^2\theta) = |u|^2|v|^2\sin^2\theta\)。因 \(\theta\in[0,\pi]\) 故 \(\sin\theta\ge 0\)，开非负平方根得 \(|u\times v| = |u|\cdot(|v|\sin\theta)\)，即平行四边形的“底乘高”。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-triple">
+        <h2 class="math-box-title"><span class="tag">引理 1.9</span><span>向量三重积（BAC–CAB 恒等式）</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 1.12（证明相机上轴绝不倒置）以及第 2 章引理 2.5（零维数定理黑盒，纯代数证明正交矩阵右逆 \(AA^{\mathsf T}=I\)）。</blockquote>
+        <p>对任意 \(a,b,c\in\mathbb{R}^{3}\)，恒有：</p>
+        $$a\times(b\times c) = (a\cdot c)\,b - (a\cdot b)\,c.$$
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>展开第一分量并配凑公共项。</strong>记 \(w = b\times c = (b_2c_3-b_3c_2,\; b_3c_1-b_1c_3,\; b_1c_2-b_2c_1)\)。由定义 1.3 计算 \(a\times w\) 的第 \(1\) 分量，并添减同一项 \(a_1b_1c_1\)：</p>
+            $$
+            \begin{aligned}
+            \bigl(a\times(b\times c)\bigr)_1 &= a_2(b_1c_2 - b_2c_1) - a_3(b_3c_1 - b_1c_3) \\
+            &= b_1(a_2c_2 + a_3c_3) - c_1(a_2b_2 + a_3b_3) \\
+            &= b_1(a_1c_1 + a_2c_2 + a_3c_3) - c_1(a_1b_1 + a_2b_2 + a_3b_3) \\
+            &= (a\cdot c)\,b_1 - (a\cdot b)\,c_1.
+            \end{aligned}
+            $$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>轮换对称得其余两分量。</strong>叉积定义 1.3 在下标轮换 \(1\to 2\to 3\to 1\) 下完全对称，故第 \(2\)、\(3\) 分量同理成立，即 \(a\times(b\times c) = (a\cdot c)b - (a\cdot b)c\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3: 图形学问题与求解 ==================== -->
+      <h2 class="statement" id="part-app"><span class="label">PART 3</span>图形学问题与求解</h2>
+
+      <section class="math-box prob" id="prob-proj">
+        <h2 class="math-box-title"><span class="tag">问题 1.10</span><span>求解向量的正交分解与有向投影</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>视图变换求相机眼点沿三轴的坐标分量；运动控制中拆分角色速度的水平与竖直分量。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>任意向量 \(u\in\mathbb{R}^{3}\) 与非零参考方向 \(v\neq\mathbf{0}\)。</li>
+          <li><span class="def-key">目标</span>将 \(u\) 唯一拆分为平行分量 \(u_{\parallel}\) 与垂直分量 \(u_{\perp}\)，满足 \(u = u_{\parallel} + u_{\perp}\)，其中 \(u_{\parallel} = \lambda v\) 且 \(u_{\perp}\cdot v = 0\)。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>利用正交条件反解系数 \(\lambda\)。</strong>由 \(u_{\perp} = u - \lambda v\)，代入垂直条件 \(u_{\perp}\cdot v = 0\)，由性质 1.2 展开：</p>
+            $$(u - \lambda v)\cdot v = u\cdot v - \lambda(v\cdot v) = 0 \implies \lambda = \frac{u\cdot v}{|v|^2}.$$
+            <p>因 \(v\neq\mathbf{0}\) 故 \(|v|^2 &gt; 0\)（性质 1.2），解存在且唯一。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>写出投影向量与有向投影长度。</strong>记平行分量为投影向量 \(\operatorname{proj}_v(u) = \frac{u\cdot v}{|v|^2}\,v\)，垂直分量为 \(u_{\perp} = u - \operatorname{proj}_v(u)\)。沿单位方向 \(\hat{v}=v/|v|\) 的有向投影长度为（由引理 1.6）：</p>
+            $$u\cdot\hat{v} = \frac{u\cdot v}{|v|} = |u|\cos\theta.$$
+          </div>
+        </div>
+      </section>
 
       <section class="stage" id="sec-lab">
         <div class="controls">
           <div>
-            <p class="kicker">先动手 · 平面向量实验</p>
-            <h2>拖动向量，观察投影与有向面积</h2>
-            <p>直接拖动右侧画布上的蓝点 \(u\) 或珊瑚红点 \(v\)，也可点击下方预设快速跳到典型位置。</p>
+            <p class="kicker">图示 · 投影与有向面积</p>
+            <h2>拖动向量，对照投影与面积公式</h2>
+            <p>直接拖动右侧画布上的蓝点 \(u\) 或珊瑚红点 \(v\)，也可点击下方预设切换到典型位置。</p>
           </div>
           <div>
-            <label>快速预设构型</label>
+            <label>典型构型</label>
             <div class="presets">
               <button class="preset-btn" data-vec="2.1,1.5,2.7,0.2">锐角投影</button>
               <button class="preset-btn" data-vec="0,2.0,2.4,0">严格正交 90°</button>
@@ -65,175 +254,26 @@
         <div class="stage-viewport">
           <div class="viewport-bar">
             <div class="presets">
-              <button class="preset-btn active" id="btnModeDot">模式 1：点积与垂直投影</button>
-              <button class="preset-btn" id="btnModeCross">模式 2：叉积与有向面积</button>
+              <button class="preset-btn active" id="btnModeDot">点积与垂直投影</button>
+              <button class="preset-btn" id="btnModeCross">叉积与有向面积</button>
             </div>
           </div>
-          <canvas id="vecCanvas" width="620" height="460" aria-label="向量点积与叉积实验"></canvas>
+          <canvas id="vecCanvas" width="620" height="460" aria-label="向量点积与叉积图示"></canvas>
         </div>
       </section>
 
-      <h2 class="statement" id="sec-dot"><span class="label">PART 1</span>点积、长度与夹角</h2>
-      <p>本章无特别说明时，向量均取自 \(\mathbb{R}^{3}\)，分量记为 \(u=(u_1,u_2,u_3)\)，零向量记为 \(\mathbf{0}=(0,0,0)\)。</p>
-
-      <section class="math-box def">
-        <h2 class="math-box-title"><span class="tag">定义 1.1</span><span>点积与欧氏长度</span></h2>
-        $$u\cdot v = u_1v_1 + u_2v_2 + u_3v_3, \qquad |u| = \sqrt{u\cdot u}.$$
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.2</span><span>点积的对称性、双线性性与正定性</span></h2>
-        <p>点积满足对称性 \(u\cdot v = v\cdot u\)、对两个自变量均线性，且 \(u\cdot u \ge 0\)（等号成立当且仅当 \(u=\mathbf{0}\)）。从而 \(|cu| = |c|\,|u|\)。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>对称性与线性性。</strong>对称性由实数乘法交换律直接给出。对第一自变量展开：</p>
-            $$(u+u')\cdot v = \sum_{i=1}^{3}(u_i+u'_i)v_i = u\cdot v + u'\cdot v, \qquad (cu)\cdot v = c\,(u\cdot v).$$
-            <p>由对称性，对第二自变量同样线性。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>正定性与齐次模长。</strong>\(u\cdot u = u_1^2 + u_2^2 + u_3^2\) 为实数平方和，故非负，且等于 \(0\) 当且仅当每个 \(u_i = 0\)（即 \(u=\mathbf{0}\)）。又 \(|cu| = \sqrt{(cu)\cdot(cu)} = \sqrt{c^2(u\cdot u)} = |c|\,|u|\)。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.3</span><span>Cauchy–Schwarz 不等式</span></h2>
-        <p>对任意 \(u, v \in \mathbb{R}^{3}\)，恒有 \((u\cdot v)^2 \le |u|^2|v|^2\)。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>构造非负二次三项式。</strong>若 \(v=\mathbf{0}\)，两边均为 \(0\)。设 \(v\neq\mathbf{0}\)，则 \(|v|^2 &gt; 0\)。对任意实数 \(t\in\mathbb{R}\)，由命题 1.2：</p>
-            $$0 \le |u+tv|^2 = (u+tv)\cdot(u+tv) = |v|^2 t^2 + 2(u\cdot v)t + |u|^2.$$
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>判别式约束。</strong>上式是关于 \(t\) 的开口向上的二次多项式且恒非负，故判别式 \(\Delta \le 0\)：</p>
-            $$\Delta = 4(u\cdot v)^2 - 4|v|^2|u|^2 \le 0 \implies (u\cdot v)^2 \le |u|^2|v|^2.$$
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box def">
-        <h2 class="math-box-title"><span class="tag">定义 1.4</span><span>向量夹角与有向投影</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>漫反射光照计算光线与表面法线的夹角余弦；视图变换计算相机眼点沿右、上、前轴的投影分量。</blockquote>
-        <ul class="def-list">
-          <li>
-            <span class="def-key">夹角 \(\theta\)</span>
-            当 \(u,v\neq\mathbf{0}\) 时，由命题 1.3 知 \(\frac{u\cdot v}{|u||v|} \in [-1, 1]\)。定义唯一夹角 \(\theta \in [0, \pi]\) 使 \(\cos\theta = \frac{u\cdot v}{|u||v|}\)，并记 \(\sin\theta = \sqrt{1-\cos^2\theta} \ge 0\)。当 \(u\cdot v = 0\) 时称 \(u\) 与 \(v\) <strong>正交（垂直）</strong>。
-          </li>
-          <li>
-            <span class="def-key">垂直投影</span>
-            当 \(v\neq\mathbf{0}\) 时，\(u\) 在 \(v\) 方向上的有向投影长度为 \(\frac{u\cdot v}{|v|} = |u|\cos\theta\)，投影向量为 \(\operatorname{proj}_v(u) = \frac{u\cdot v}{|v|^2}\,v\)（易验 \((u - \operatorname{proj}_v(u))\cdot v = 0\)）。
-          </li>
-        </ul>
-      </section>
-
-      <h2 class="statement" id="sec-cross"><span class="label">PART 2</span>叉积与平行四边形面积</h2>
-
-      <section class="math-box def">
-        <h2 class="math-box-title"><span class="tag">定义 1.5</span><span>三维向量叉积</span></h2>
-        $$u\times v = (u_2v_3 - u_3v_2,\; u_3v_1 - u_1v_3,\; u_1v_2 - u_2v_1).$$
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.6</span><span>反对称性与双线性性</span></h2>
-        <p>\(u\times v = -(v\times u)\)，特别地 \(u\times u = \mathbf{0}\)；且叉积对两个自变量均线性。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <p>交换定义 1.5 中的 \(u,v\)，每个分量均反号，故 \(u\times v = -(v\times u)\)；令 \(v=u\) 得 \(u\times u = -(u\times u) \implies u\times u = \mathbf{0}\)。加法分配律与数乘提因子可直接由各分量的实数乘加展开验证。</p>
-        </div>
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.7</span><span>叉积与原向量正交</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>构建相机坐标系时，从已知视线前向与参考上方向叉出严格垂直的右轴与正交上轴。</blockquote>
-        <p>\(u\times v\) 同时垂直于 \(u\) 和 \(v\)，即 \(u\cdot(u\times v) = 0\) 且 \(v\cdot(u\times v) = 0\)。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <p>按定义直接展开点积，六项两两抵消：</p>
-          $$
-          \begin{aligned}
-          u\cdot(u\times v)
-          &= u_1(u_2v_3-u_3v_2) + u_2(u_3v_1-u_1v_3) + u_3(u_1v_2-u_2v_1) \\
-          &= (u_1u_2v_3 - u_1u_2v_3) + (u_2u_3v_1 - u_2u_3v_1) + (u_3u_1v_2 - u_3u_1v_2) = 0.
-          \end{aligned}
-          $$
-          <p>同理结合命题 1.6，\(v\cdot(u\times v) = -v\cdot(v\times u) = 0\)。</p>
-        </div>
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.8</span><span>共线判别充要条件</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>拦截相机参考上方向与视线共线的退化姿态，以及在光栅化前跳过三点共线的零面积三角形。</blockquote>
-        <p>\(u\times v = \mathbf{0}\) 当且仅当 \(u, v\) 共线（即存在 \(\lambda\in\mathbb{R}\) 使 \(u = \lambda v\) 或 \(v = \lambda u\)）。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>充分性。</strong>若 \(v = \lambda u\)，由命题 1.6 双线性性与 \(u\times u = \mathbf{0}\)，有 \(u\times v = \lambda(u\times u) = \mathbf{0}\)；\(u = \lambda v\) 同理。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>必要性。</strong>设 \(u\times v = \mathbf{0}\)，由定义知对任意下标 \(i,j\in\{1,2,3\}\) 均有 \(u_i v_j = u_j v_i\)。若 \(u = \mathbf{0}\)，取 \(\lambda = 0\) 即有 \(u = 0\cdot v\)；若 \(u\neq\mathbf{0}\)，必存在某个分量 \(u_k \neq 0\)，令 \(\lambda = v_k / u_k\)，则对每个 \(j\) 有 \(v_j = (v_k/u_k)u_j = \lambda u_j\)，即 \(v = \lambda u\)。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.9</span><span>Lagrange 恒等式与平行四边形面积</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>三角形面积是叉积模长的一半，后续光栅化计算屏幕重心坐标权重时直接以它为分母。</blockquote>
-        <p>恒有 \(|u\times v|^2 = |u|^2|v|^2 - (u\cdot v)^2\)。因此当 \(u,v\neq\mathbf{0}\) 时，\(|u\times v| = |u||v|\sin\theta\)，恰好等于 \(u,v\) 张成的平行四边形面积。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>验证代数恒等式。</strong>展开左边三项平方和：</p>
-            $$|u\times v|^2 = (u_2v_3-u_3v_2)^2 + (u_3v_1-u_1v_3)^2 + (u_1v_2-u_2v_1)^2 = \sum_{i\neq j} u_i^2v_j^2 - 2\sum_{i&lt;j} u_iu_jv_iv_j.$$
-            <p>而右边 \(\bigl(\sum_i u_i^2\bigr)\bigl(\sum_j v_j^2\bigr) - \bigl(\sum_i u_iv_i\bigr)^2\) 展开后对角项 \(u_i^2v_i^2\) 完全相消，余项与左边逐项相等。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>导出面积公式。</strong>当 \(u,v\neq\mathbf{0}\) 时，代入 \(u\cdot v = |u||v|\cos\theta\)：</p>
-            $$|u\times v|^2 = |u|^2|v|^2(1 - \cos^2\theta) = |u|^2|v|^2\sin^2\theta.$$
-            <p>因 \(\theta\in[0,\pi]\) 时 \(\sin\theta \ge 0\)，两边开非负平方根即得 \(|u\times v| = |u||v|\sin\theta\)（底乘高）。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 1.10</span><span>标准基的叉积循环</span></h2>
-        <p>记标准基 \(e_1=(1,0,0),\; e_2=(0,1,0),\; e_3=(0,0,1)\)，则 \(e_1\times e_2 = e_3\)，\(e_2\times e_3 = e_1\)，\(e_3\times e_1 = e_2\)。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <p>直接代入定义 1.5：\(e_1\times e_2 = (0\cdot 0 - 0\cdot 1,\; 0\cdot 0 - 1\cdot 0,\; 1\cdot 1 - 0\cdot 0) = (0,0,1) = e_3\)；其余两式同理。</p>
-        </div>
-      </section>
-
-      <h2 class="statement" id="handedness"><span class="label">PART 3</span>左手系、右手系与主流引擎</h2>
-
-      <section class="math-box def">
-        <h2 class="math-box-title"><span class="tag">定义 1.11</span><span>三维坐标系手性与常见约定</span></h2>
+      <section class="math-box note" id="handedness">
+        <h2 class="math-box-title"><span class="tag">约定 1.11</span><span>三维坐标系手性与相机前方深度 \(z\) 的正负辨析</span></h2>
         <blockquote class="box-usage"><strong>何时用到：</strong>统一整条渲染管线的叉积顺序、单轴旋转正方向，以及相机朝向 \(+Z\) 还是 \(-Z\) 的基础约定。</blockquote>
-        <p>代数上的分量与叉积公式本身不带手性；手性来自<strong>我们如何将 \((e_1, e_2, e_3)\) 摆进物理三维空间</strong>（固定 \(+X\) 朝右、\(+Y\) 朝上时，取决于 \(+Z\) 朝向何方）：</p>
+        <p>代数上的分量与叉积公式（定义 1.3、性质 1.4）本身不带手性；手性来自<strong>我们如何把标准基 \((e_1,e_2,e_3)\) 摆进物理三维空间</strong>。在习惯固定屏幕 \(+X\) 朝右、\(+Y\) 朝上的前提下，手性直接锁死了 \(+Z\) 的朝向与相机前方深度的符号：</p>
         <ul class="def-list">
+          <li>
+            <span class="def-key">左手系（本笔记采用）</span>
+            左手四指从 \(+X\)（右）弯向 \(+Y\)（上），拇指指向 \(+Z\)（<strong>朝屏幕内</strong>，即观察者正前方）。此时将 \((e_1,e_2,e_3)\) 对应为（右、上、前），由性质 1.4 的标准基循环有：<strong>上 \(\times\) 前 \(=\) 右</strong>（\(e_2\times e_3=e_1\)）、<strong>前 \(\times\) 右 \(=\) 上</strong>（\(e_3\times e_1=e_2\)）。相机直接朝 \(+Z\) 观察，前方深度天然满足 \(z &gt; 0\)，后续透视投影直接取 \(W_{\text{clip}} = +z\)。代表：<code>Unity</code>（Y 上）、<code>Direct3D</code>、<code>Unreal Engine</code>（Z 上）。
+          </li>
           <li>
             <span class="def-key">右手系</span>
-            右手四指从 \(+X\) 弯向 \(+Y\)，拇指指向 \(+Z\)（<strong>朝屏幕外</strong>，指向观察者）。此时几何上符合右手螺旋：\(\text{右}\times\text{上} = +Z\)。代表环境：<code>OpenGL / WebGL / Three.js</code>（Y 朝上）、<code>Blender</code>（Z 朝上）、<code>Maya</code>。
-          </li>
-          <li>
-            <span class="def-key">左手系</span>
-            左手四指从 \(+X\) 弯向 \(+Y\)，拇指指向 \(+Z\)（<strong>朝屏幕内</strong>，即观察者正前方）。若把 \(e_1,e_2,e_3\) 依次命名为<strong>右、上、前</strong>，由命题 1.10 知“上叉前得右”：\(e_2\times e_3 = e_1\)。代表环境：<code>Unity</code>（Y 朝上，+Z 朝前）、<code>Direct3D</code>、<code>Unreal Engine</code>（Z 朝上）。
-          </li>
-        </ul>
-      </section>
-
-      <section class="math-box note">
-        <h2 class="math-box-title"><span class="tag">辨析 1.12</span><span>为什么手性会决定相机前方深度 \(z\) 的正负？</span></h2>
-        <p>单看“左手系 / 右手系”本身并不规定相机朝哪看；真正把深度正负锁死的是<strong>“习惯固定屏幕 \(+X\) 朝右、\(+Y\) 朝上”与手性三者的组合</strong>：</p>
-        <ul class="def-list">
-          <li>
-            <span class="def-key">左手系下 \(z &gt; 0\)</span>
-            钉死 \(+X\) 右、\(+Y\) 上后，左手拇指必然指向屏幕内部（观察者正前方）。因此相机直接朝 \(+Z\) 观察，前方可见物体的深度天然为正数（\(z &gt; 0\)），后续透视投影直接取 \(W_{\text{clip}} = +z\)。
-          </li>
-          <li>
-            <span class="def-key">右手系下 \(z &lt; 0\)</span>
-            同样钉死 \(+X\) 右、\(+Y\) 上后，右手拇指必然指向屏幕外部（戳向观察者背后）。因此相机往屏幕内部看时，视线方向被迫为 \(-Z\)，前方可见物体的深度全是负数（\(z &lt; 0\)）——这也是 OpenGL 投影矩阵最后一行需要写 \((0,0,-1,0)\) 来凑出正数 \(W_{\text{clip}} = -z &gt; 0\) 的原因。
+            右手四指从 \(+X\)（右）弯向 \(+Y\)（上），拇指指向 \(+Z\)（<strong>朝屏幕外</strong>，戳向观察者背后）。相机望向屏幕内部时视线被迫取 \(-Z\)，前方可见点深度全为负数（\(z &lt; 0\)），因此 OpenGL 投影矩阵末行需取 \((0,0,-1,0)\) 以凑出正数 \(W_{\text{clip}} = -z &gt; 0\)。代表：<code>OpenGL / WebGL / Three.js</code>、<code>Blender</code>、<code>Maya</code>。
           </li>
         </ul>
       </section>
@@ -241,7 +281,7 @@
       <section class="stage" id="sec-hand-lab">
         <div class="controls">
           <div>
-            <p class="kicker">3D 手性直观对比</p>
+            <p class="kicker">图示 · 三维坐标系手性</p>
             <h2>切换左 / 右手系，水平旋转视角</h2>
             <p>左右拖拽右侧画布水平旋转观察。固定 \(+X\)（右）和 \(+Y\)（上）时，左手系与右手系的 \(+Z\) 轴恰好指向相反两侧。</p>
           </div>
@@ -255,7 +295,34 @@
               <button class="preset-btn" id="btnRightHand">右手系 (+Z 朝外)</button>
             </div>
           </div>
-          <canvas id="handCanvas" width="620" height="440" aria-label="左手系与右手系 3D 可视化"></canvas>
+          <canvas id="handCanvas" width="620" height="440" aria-label="左手系与右手系 3D 图示"></canvas>
+        </div>
+      </section>
+
+      <section class="math-box prob" id="prob-camera-basis">
+        <h2 class="math-box-title"><span class="tag">问题 1.12</span><span>构造左手系相机正交三轴</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>实现 <code>LookAt</code> 相机朝向目标点时，从视线方向 \(f\) 与世界参考上方向 \(u_{\text{ref}}\) 构造严格正交归一的局部三轴 \((r, u, f)\)。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>单位视线前向向量 \(f\)（\(|f|=1\)），以及不与 \(f\) 共线的参考上方向 \(u_{\text{ref}}\)（通常取世界 \(+Y\)）。</li>
+          <li><span class="def-key">目标</span>构造两两正交的单位右轴 \(r\) 与正交上轴 \(u\)，满足左手系循环（约定 1.11），且 \(u\) 朝向参考上方向一侧（\(u\cdot u_{\text{ref}} &gt; 0\)，避免画面倒置）。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>拦截退化并构造单位右轴 \(r\)。</strong>按左手系“上 \(\times\) 前 \(=\) 右”（约定 1.11），计算 \(u_{\text{ref}}\times f\)。因 \(u_{\text{ref}}\) 与 \(f\) 不共线，由引理 1.7 知 \(u_{\text{ref}}\times f \neq \mathbf{0}\) 且同时垂直于 \(u_{\text{ref}}\) 与 \(f\)。归一化得单位右轴：</p>
+            $$r = \frac{u_{\text{ref}}\times f}{|u_{\text{ref}}\times f|}, \qquad |r|=1,\quad r\cdot f = 0.$$
+            <p>（若 \(u_{\text{ref}}\) 与 \(f\) 共线，如相机垂直朝天看，则 \(u_{\text{ref}}\times f=\mathbf{0}\)，须先更换备用参考轴。）</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>构造正交上轴 \(u\) 并验证自动单位长。</strong>按左手系“前 \(\times\) 右 \(=\) 上”，令 \(u = f\times r\)。由引理 1.7 知 \(u\cdot f = 0\) 且 \(u\cdot r = 0\)；再由引理 1.8，因 \(|f|=|r|=1\) 且夹角为 \(90^\circ\)，直接得：</p>
+            $$|u| = |f\times r| = |f||r|\sin 90^\circ = 1.$$
+            <p>故 \(u\) 自动为单位向量，无需二次归一化，\((r,u,f)\) 构成严格正交单位基。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>用引理 1.9 证明相机绝不上下倒置。</strong>将 \(r\) 代入 \(u = f\times r\)，对分子应用引理 1.9（BAC–CAB）并利用 \(f\cdot f = 1\)：</p>
+            $$u = \frac{f\times(u_{\text{ref}}\times f)}{|u_{\text{ref}}\times f|} = \frac{(f\cdot f)\,u_{\text{ref}} - (f\cdot u_{\text{ref}})\,f}{|u_{\text{ref}}\times f|} = \frac{u_{\text{ref}} - \operatorname{proj}_f(u_{\text{ref}})}{|u_{\text{ref}}\times f|}.$$
+            <p>可见 \(u\) 正是 \(u_{\text{ref}}\) 扣除沿 \(f\) 分量后的正交余量（问题 1.10）的归一化！再与 \(u_{\text{ref}}\) 点乘并结合引理 1.8 得 \(u\cdot u_{\text{ref}} = \frac{|u_{\text{ref}}|^2 - (f\cdot u_{\text{ref}})^2}{|u_{\text{ref}}\times f|} = |u_{\text{ref}}\times f| &gt; 0\)，严格保证了相机上轴始终偏向参考上方向一侧。</p>
+          </div>
         </div>
       </section>
 
@@ -274,7 +341,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js"></script>
+  <script defer src="js/canvas-kit.js?v=4"></script>
   <script defer src="js/vectors.js"></script>
   <script>
     renderMathInElement(document.body, {

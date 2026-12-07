@@ -147,8 +147,7 @@
   btnToggleNormal?.addEventListener('click', () => {
     showNormal = !showNormal;
     btnToggleNormal.textContent = showNormal ? '法线对比：开启' : '法线对比：关闭';
-    btnToggleNormal.style.borderColor = showNormal ? 'var(--cyan)' : 'var(--line-strong)';
-    btnToggleNormal.style.color = showNormal ? 'var(--cyan)' : 'var(--ink)';
+    btnToggleNormal.classList.toggle('active', showNormal);
     render();
   });
 

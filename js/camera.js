@@ -178,10 +178,8 @@
     viewMode = next;
     canvas.style.cursor = next === 'third' ? 'grab' : 'default';
     if (btnFirst && btnThird) {
-      btnFirst.style.borderColor = next === 'first' ? 'var(--cyan)' : 'var(--line-strong)';
-      btnFirst.style.color = next === 'first' ? 'var(--cyan)' : 'var(--ink)';
-      btnThird.style.borderColor = next === 'third' ? 'var(--cyan)' : 'var(--line-strong)';
-      btnThird.style.color = next === 'third' ? 'var(--cyan)' : 'var(--ink)';
+      btnFirst.classList.toggle('active', next === 'first');
+      btnThird.classList.toggle('active', next === 'third');
     }
     render();
   }

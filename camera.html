@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>相机与视图变换 · Rendering Pipeline Lab</title>
-  <meta name="description" content="交互式推导左手系单轴旋转矩阵、Z→X→Y 欧拉角复合以及分块求逆得到视图矩阵 V。">
+  <meta name="description" content="从左手系单轴旋转矩阵与正交乘积闭环出发，严格推导 Z→X→Y 欧拉角姿态与视图矩阵分块求逆。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
   <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/site.css?v=2">
 </head>
 <body>
   <header class="top">
@@ -26,28 +26,227 @@
     <aside class="side-toc" aria-label="本页目录">
       <p class="side-toc-title">本页目录</p>
       <ul>
-        <li><a href="#sec-lab">交互实验</a></li>
-        <li><a href="#convention">左手系相机约定</a></li>
-        <li><a href="#euler">左手旋转矩阵与 Z→X→Y</a></li>
-        <li><a href="#view-matrix">求解视图矩阵 V</a></li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-def">一、定义与基础性质</a>
+          <ul class="toc-sub">
+            <li><a href="#convention">3.1 相机初始姿态与正转</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-lemma">二、引理与证明</a>
+          <ul class="toc-sub">
+            <li><a href="#lemma-rot">3.2 单轴旋转矩阵与正交性</a></li>
+            <li><a href="#lemma-ortho-prod">3.3 正交矩阵乘积仍正交</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-app">三、图形学问题与求解</a>
+          <ul class="toc-sub">
+            <li><a href="#euler">3.4 Z→X→Y 姿态与三轴</a></li>
+            <li><a href="#euler-intrinsic">3.5 外旋与内旋等价辨析</a></li>
+            <li><a href="#view-matrix">3.6 求解视图矩阵 V</a></li>
+          </ul>
+        </li>
       </ul>
     </aside>
 
     <div class="doc-main">
       <p class="kicker">CHAPTER 03 · 观察空间</p>
       <h1>相机姿态、Z→X→Y 与视图矩阵</h1>
-      <p class="lede">先把相机在世界空间中的朝向用旋转矩阵严格推出来，再通过分块求逆把整个三维世界搬进以相机为原点的观察空间。</p>
+      <p class="lede">先严格推导出左手系单轴旋转矩阵及正交乘积封闭性，再将欧拉角还原为相机正交三轴，最终通过分块求逆把整个三维世界搬进以相机为原点的观察空间。</p>
       <div class="pipeline-note">
         <span class="badge">为什么重要</span>
         <span>透视投影公式要求相机固定站在原点并朝向 \(+Z\)；视图矩阵的作用就是对整个世界施加与相机位姿相反的刚体变换，满足投影阶段的前提。</span>
       </div>
 
+      <!-- ==================== PART 1: 定义与基础性质 ==================== -->
+      <h2 class="statement" id="part-def"><span class="label">PART 1</span>定义与基础性质</h2>
+
+      <section class="math-box def" id="convention">
+        <h2 class="math-box-title"><span class="tag">定义 3.1</span><span>左手系相机初始姿态、正转方向与欧拉角顺序</span></h2>
+        <ul class="def-list">
+          <li>
+            <span class="def-key">初始姿态</span>
+            沿用第 1 章约定 1.11（<strong>左手系、列向量</strong>）。当相机位于世界原点、欧拉角为 \((0,0,0)\) 时，其局部右、上、前单位轴与世界标准基重合：
+            $$r_0 = e_1 = (1,0,0)^{\mathsf T}\ (\text{右}), \qquad u_0 = e_2 = (0,1,0)^{\mathsf T}\ (\text{上}), \qquad f_0 = e_3 = (0,0,1)^{\mathsf T}\ (\text{前}).$$
+          </li>
+          <li>
+            <span class="def-key">左手螺旋</span>
+            伸出左手，大拇指指向旋转轴正方向，其余四指弯曲方向即为正角度旋转方向：绕 \(+Z\) 正转把 \(+X\) 旋向 \(+Y\)（滚转角 Roll \(\theta_z\)）；绕 \(+X\) 正转把 \(+Y\) 旋向 \(+Z\)（俯仰角 Pitch \(\theta_x\)）；绕 \(+Y\) 正转把 \(+Z\) 旋向 \(+X\)（偏航角 Yaw \(\theta_y\)）。
+          </li>
+          <li>
+            <span class="def-key">复合顺序</span>
+            欧拉角 \((\theta_x, \theta_y, \theta_z)\) 的 6 种旋转顺序在数学上均合法；本笔记沿用 <code>Unity</code> 工程约定，按<strong>先绕世界 \(Z\)、再绕世界 \(X\)、最后绕世界 \(Y\)</strong>（即外旋 \(Z\to X\to Y\)）依次施加旋转。
+          </li>
+        </ul>
+      </section>
+
+      <!-- ==================== PART 2: 引理与证明 ==================== -->
+      <h2 class="statement" id="part-lemma"><span class="label">PART 2</span>引理与证明</h2>
+
+      <section class="math-box prop" id="lemma-rot">
+        <h2 class="math-box-title"><span class="tag">引理 3.2</span><span>左手系单轴旋转矩阵及其正交性</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 引理 3.3（复合旋转正交性）与问题 3.4（由欧拉角构造相机姿态矩阵 \(R\)）。</blockquote>
+        <p>绕原点的刚体旋转保持向量加法的平行四边形法则与数乘缩放，因而是线性变换。按定义 3.1，绕 \(+Z, +X, +Y\) 轴正转 \(\theta_z, \theta_x, \theta_y\) 的旋转矩阵分别为：</p>
+        $$
+        \begin{aligned}
+        R_z(\theta_z) &= \begin{pmatrix}\cos\theta_z & -\sin\theta_z & 0 \\ \sin\theta_z & \cos\theta_z & 0 \\ 0 & 0 & 1\end{pmatrix}, \\[6pt]
+        R_x(\theta_x) &= \begin{pmatrix}1 & 0 & 0 \\ 0 & \cos\theta_x & -\sin\theta_x \\ 0 & \sin\theta_x & \cos\theta_x\end{pmatrix}, \\[6pt]
+        R_y(\theta_y) &= \begin{pmatrix}\cos\theta_y & 0 & \sin\theta_y \\ 0 & 1 & 0 \\ -\sin\theta_y & 0 & \cos\theta_y\end{pmatrix}.
+        \end{aligned}
+        $$
+        <p>且 \(R_z(\theta_z),\, R_x(\theta_x),\, R_y(\theta_y)\) 均为正交矩阵。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>用标准基的像写出 \(R_z\) 与 \(R_x\)。</strong>由第 2 章定义 2.3，旋转矩阵的三列正是 \(e_1,e_2,e_3\) 旋转后的坐标。绕 \(+Z\) 正转 \(\theta_z\) 时，\(e_3\) 不动；按定义 3.1 在 \(X\text{-}Y\) 平面内 \(+X\) 向 \(+Y\) 旋，故 \(e_1 \mapsto (\cos\theta_z, \sin\theta_z, 0)^{\mathsf T}\)、\(e_2 \mapsto (-\sin\theta_z, \cos\theta_z, 0)^{\mathsf T}\)，按列并排即得 \(R_z\)。同理在 \(Y\text{-}Z\) 平面内将 \(+Y\) 向 \(+Z\) 旋即得 \(R_x\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>特别核对 \(R_y\) 的正负号。</strong>绕 \(+Y\) 正转 \(\theta_y\) 时，\(e_2=(0,1,0)^{\mathsf T}\) 不动（第二列）。按定义 3.1 左手螺旋，\(+Z\) 旋向 \(+X\)，故 \(e_3=(0,0,1)^{\mathsf T}\) 旋至 \((\sin\theta_y, 0, \cos\theta_y)^{\mathsf T}\)（第三列）；而 \(+X\) 旋向 \(-Z\)，故 \(e_1=(1,0,0)^{\mathsf T}\) 旋至 \((\cos\theta_y, 0, -\sin\theta_y)^{\mathsf T}\)（第一列）。这也是 \(R_y\) 的 \(\pm\sin\theta_y\) 位置与 \(R_x, R_z\) 相反的严格原因。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>验证正交性。</strong>对三个矩阵逐一按第 1 章定义 1.1 检查列向量点积：每列平方和均为 \(\cos^2\theta + \sin^2\theta = 1\)，任意不同两列点积均为 \(0\)（例如 \(R_y\) 第 1、3 列点积为 \(\cos\theta_y\sin\theta_y + 0 - \sin\theta_y\cos\theta_y = 0\)）。由第 2 章引理 2.5，三者均为正交矩阵。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-ortho-prod">
+        <h2 class="math-box-title"><span class="tag">引理 3.3</span><span>正交矩阵的乘积仍为正交矩阵</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 3.4 与问题 3.6（保证三次单轴旋转复合后的姿态矩阵 \(R\) 仍满足 \(R^{\mathsf T}R = RR^{\mathsf T} = I\)，可直接转置求逆）。</blockquote>
+        <p>若 \(A, B\) 为同阶三维正交矩阵，则乘积 \(AB\) 仍为正交矩阵，从而 \((AB)^{-1} = (AB)^{\mathsf T} = B^{\mathsf T}A^{\mathsf T}\)。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <p>已知 \(A^{\mathsf T}A = I\) 且 \(B^{\mathsf T}B = I\)。由第 2 章引理 2.4（乘积转置反转律）与性质 2.2（结合律与单位元）：</p>
+          $$(AB)^{\mathsf T}(AB) = (B^{\mathsf T}A^{\mathsf T})(AB) = B^{\mathsf T}(A^{\mathsf T}A)B = B^{\mathsf T}IB = B^{\mathsf T}B = I.$$
+          <p>故 \(AB\) 的三列两两正交归一，再由第 2 章引理 2.5 知 \(AB\) 为正交矩阵，且 \((AB)^{-1} = (AB)^{\mathsf T} = B^{\mathsf T}A^{\mathsf T}\)。</p>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3: 图形学问题与求解 ==================== -->
+      <h2 class="statement" id="part-app"><span class="label">PART 3</span>图形学问题与求解</h2>
+
+      <section class="math-box prob" id="euler">
+        <h2 class="math-box-title"><span class="tag">问题 3.4</span><span>由欧拉角 \((\theta_x,\theta_y,\theta_z)\) 求解相机姿态矩阵与正交三轴</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>编辑器或游戏脚本中以欧拉角配置相机朝向时，将其还原为世界空间中的三根正交单位轴 \((r,u,f)\)。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>相机初始基为 \((e_1,e_2,e_3)\)，给定欧拉角 \((\theta_x,\theta_y,\theta_z)\) 及旋转顺序 \(Z\to X\to Y\)（定义 3.1）。</li>
+          <li><span class="def-key">目标</span>求复合姿态矩阵 \(R\) 及相机旋转后在世界空间中的右、上、前单位轴 \((r,u,f)\)。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>按“右侧先发生”逐次展开复合矩阵 \(R\)。</strong>由第 2 章定义 2.3 与性质 2.2，复合姿态矩阵为 \(R = R_y(\theta_y)\,R_x(\theta_x)\,R_z(\theta_z)\)。记简写 \(c_x=\cos\theta_x,\, s_x=\sin\theta_x\)（\(y, z\) 同理），代入引理 3.2 的单轴旋转矩阵，先算右两项乘积：</p>
+            $$R_x R_z = \begin{pmatrix}1&0&0\\0&c_x&-s_x\\0&s_x&c_x\end{pmatrix}\begin{pmatrix}c_z&-s_z&0\\s_z&c_z&0\\0&0&1\end{pmatrix} = \begin{pmatrix}c_z & -s_z & 0 \\ c_x s_z & c_x c_z & -s_x \\ s_x s_z & s_x c_z & c_x\end{pmatrix}.$$
+            <p>再左乘 \(R_y(\theta_y)\)，展开即得完整复合矩阵：</p>
+            $$R = \begin{pmatrix}c_y&0&s_y\\0&1&0\\-s_y&0&c_y\end{pmatrix}\begin{pmatrix}c_z & -s_z & 0 \\ c_x s_z & c_x c_z & -s_x \\ s_x s_z & s_x c_z & c_x\end{pmatrix} = \begin{pmatrix} c_y c_z + s_y s_x s_z & -c_y s_z + s_y s_x c_z & s_y c_x \\ c_x s_z & c_x c_z & -s_x \\ -s_y c_z + c_y s_x s_z & s_y s_z + c_y s_x c_z & c_y c_x \end{pmatrix}.$$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>按列直接读出相机正交三轴 \((r,u,f)\)。</strong>由引理 3.2 与两次应用引理 3.3，\(R\) 必为正交矩阵。其三列正是初始基 \(e_1,e_2,e_3\) 旋转后的像 \(r=Re_1,\, u=Re_2,\, f=Re_3\)：</p>
+            $$
+            r = \begin{pmatrix}c_y c_z + s_y s_x s_z \\ c_x s_z \\ -s_y c_z + c_y s_x s_z\end{pmatrix}, \qquad
+            u = \begin{pmatrix}-c_y s_z + s_y s_x c_z \\ c_x c_z \\ s_y s_z + c_y s_x c_z\end{pmatrix}, \qquad
+            f = \begin{pmatrix}s_y c_x \\ -s_x \\ c_y c_x\end{pmatrix}.
+            $$
+            <p>可见前向轴 \(f\) 中完全不含 \(\theta_z\)（歪头滚转不改变视线方向）。特别地，当相机无滚转（\(\theta_z = 0\)，即 \(c_z=1,\, s_z=0\)）时，三轴简化为 \(r=(c_y,0,-s_y)^{\mathsf T}\)、\(u=(s_y s_x, c_x, c_y s_x)^{\mathsf T}\)、\(f=(s_y c_x, -s_x, c_y c_x)^{\mathsf T}\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box note" id="euler-intrinsic">
+        <h2 class="math-box-title"><span class="tag">辨析 3.5</span><span>为什么绕世界轴 \(Z\to X\to Y\) 等价于绕相机自身轴 \(Y\to X'\to Z''\)？</span></h2>
+        <p>问题 3.4 得到的 \(R = R_y(\theta_y)\,R_x(\theta_x)\,R_z(\theta_z)\) 同时对应两种完全等价的几何操作，旋转顺序恰好互为倒序：</p>
+        <ul class="def-list">
+          <li><span class="def-key">外旋（世界轴）</span>始终绕固定世界坐标轴：先绕世界 \(Z\)（Roll）→ 再绕世界 \(X\)（Pitch）→ 最后绕世界 \(Y\)（Yaw）。推导时直接按列向量左乘即可写出。</li>
+          <li><span class="def-key">内旋（自身轴）</span>每次绕旋转后相机自身的新局部轴：先绕自身 \(Y\)（左右转身 Yaw）→ 再绕新 \(X'\)（抬头低头 Pitch）→ 最后绕新 \(Z''\)（歪头 Roll），完全契合第一人称操作直觉。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">验证</span>
+          <p>设相机已完成旋转 \(Q\)，原标准轴（例如 \(X\) 轴）被带到新局部轴 \(X'\)。欲绕新轴 \(X'\) 旋转 \(\theta_x\)，只需先用 \(Q^{-1}\) 逆转回初始姿态（使 \(X'\) 归位到标准 \(X\) 轴），施加标准旋转 \(R_x(\theta_x)\)，再用 \(Q\) 旋回原位——即绕新轴的矩阵为 \(Q R_x Q^{-1}\)。按内旋 \(Y\to X'\to Z''\) 依次复合（用第 2 章性质 2.2 结合律消去中间互逆项）：</p>
+          $$
+          \begin{aligned}
+          R_{\text{intrinsic}}
+          &= \underbrace{\bigl((R_y R_x)\,R_z\,(R_y R_x)^{-1}\bigr)}_{\text{绕新 }Z''\text{ 轴}}
+             \cdot \underbrace{\bigl(R_y\,R_x\,R_y^{-1}\bigr)}_{\text{绕新 }X'\text{ 轴}}
+             \cdot \underbrace{R_y}_{\text{绕 }Y\text{ 轴}} \\
+          &= \bigl((R_y R_x)\,R_z\,(R_y R_x)^{-1}\bigr)(R_y R_x) = R_y\,R_x\,R_z.
+          \end{aligned}
+          $$
+          <p>由此可见，选用外旋 \(Z\to X\to Y\) 既是公式推导最简洁的写法，也在实际操控上等价于“先转身、再俯仰、最后滚转”。</p>
+        </div>
+      </section>
+
+      <section class="math-box prob" id="view-matrix">
+        <h2 class="math-box-title"><span class="tag">问题 3.6</span><span>已知相机位姿，求解视图矩阵 \(V\)</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>在透视投影之前，对整个世界施加与相机相反的刚体变换，使相机归位到原点且朝向 \(+Z\)。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>相机在世界空间中的眼点为 \(p=(p_x,p_y,p_z)^{\mathsf T}\)，其两两正交的单位右、上、前轴为 \(r, u, f\)（来自问题 3.4 欧拉角或第 1 章问题 1.12 <code>LookAt</code> 构造）。</li>
+          <li><span class="def-key">目标</span>求解 \(4\times 4\) 矩阵 \(V\)，把任意世界点齐次坐标 \((x_{\text{world}}, 1)^{\mathsf T}\) 变换为观察空间坐标 \((x_{\text{view}}, 1)^{\mathsf T}\)，使眼点 \(p\) 落到原点 \(\mathbf{0}\)，且方向 \(r, u, f\) 分别对齐到 \(e_1, e_2, e_3\)。</li>
+        </ul>
+
+        <svg class="diagram-svg" viewBox="0 0 640 205" role="img" aria-label="世界坐标系与相机局部坐标系关系图">
+          <line x1="65" y1="168" x2="155" y2="168" stroke="rgba(251,113,133,0.7)" stroke-width="2"/>
+          <line x1="65" y1="168" x2="65" y2="85" stroke="rgba(52,211,153,0.7)" stroke-width="2"/>
+          <circle cx="65" cy="168" r="4.5" fill="#e8eef8"/>
+          <text x="28" y="186" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">世界原点 O</text>
+
+          <line x1="65" y1="168" x2="255" y2="128" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5,4"/>
+          <text x="140" y="162" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">眼点 p</text>
+
+          <line x1="255" y1="128" x2="345" y2="96" stroke="#38bdf8" stroke-width="2.6"/>
+          <polygon points="345,96 334,95 338,104" fill="#38bdf8"/>
+          <text x="352" y="99" fill="#38bdf8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">前 f (+Z_view)</text>
+
+          <line x1="255" y1="128" x2="228" y2="48" stroke="#34d399" stroke-width="2.6"/>
+          <polygon points="228,48 226,59 236,56" fill="#34d399"/>
+          <text x="200" y="38" fill="#34d399" font-size="12" font-family="JetBrains Mono, Consolas, monospace">上 u (+Y_view)</text>
+
+          <line x1="255" y1="128" x2="322" y2="162" stroke="#fb7185" stroke-width="2.4"/>
+          <text x="328" y="168" fill="#fb7185" font-size="12" font-family="JetBrains Mono, Consolas, monospace">右 r (+X_view)</text>
+
+          <circle cx="255" cy="128" r="5" fill="#e8eef8"/>
+
+          <line x1="255" y1="128" x2="475" y2="62" stroke="#fbbf24" stroke-width="2"/>
+          <circle cx="475" cy="62" r="5.5" fill="#fbbf24"/>
+          <text x="486" y="66" fill="#fbbf24" font-size="12" font-family="JetBrains Mono, Consolas, monospace">点 x_world</text>
+          <text x="365" y="72" fill="#fbbf24" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">相对向量 (x_world - p)</text>
+          <text x="365" y="184" fill="#cbd5e1" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">x_view 分量 = 将 (x_world - p) 分别向 r, u, f 做点积投影</text>
+        </svg>
+
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>写出相机到世界的齐次矩阵 \(M_{\text{cam}}\)。</strong>由第 2 章定义 2.3，局部基 \((e_1,e_2,e_3)\) 映射到 \((r,u,f)\) 的旋转矩阵为正交矩阵 \(R=(r\;\;u\;\;f)\)。按第 2 章约定 2.8 与引理 2.6（\(4\times 4\) 分块乘法），先旋转 \(R\)、再平移 \(+p\) 得：</p>
+            $$M_{\text{cam}} = \begin{pmatrix}I & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}R & \mathbf{0} \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix}R & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}.$$
+            <p>验算：局部点 \((x,y,z,1)^{\mathsf T}\) 左乘 \(M_{\text{cam}}\) 得 \((xr+yu+zf+p,\; 1)^{\mathsf T}\)，恰把相机局部原点送到 \(p\)、局部三轴送到 \((r,u,f)\)。</p>
+          </div>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>设全未知分块矩阵 \(V = \begin{pmatrix}B & t \\ c^{\mathsf T} & d\end{pmatrix}\) 解左逆。</strong>要求 \(V M_{\text{cam}} = I\)，由第 2 章引理 2.6 分块展开：</p>
+            $$\begin{pmatrix}B & t \\ c^{\mathsf T} & d\end{pmatrix}\begin{pmatrix}R & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix}BR & Bp + t \\ c^{\mathsf T}R & c^{\mathsf T}p + d\end{pmatrix} = \begin{pmatrix}I & \mathbf{0} \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}.$$
+            <p>因 \(R\) 正交，由第 2 章引理 2.5 知 \(RR^{\mathsf T}=I\)：在 \(c^{\mathsf T}R = \mathbf{0}^{\mathsf T}\) 两边右乘 \(R^{\mathsf T}\) 得 \(c^{\mathsf T}=\mathbf{0}^{\mathsf T}\)，代入 \(c^{\mathsf T}p + d = 1\) 得 \(d=1\)；同理在 \(BR=I\) 两边右乘 \(R^{\mathsf T}\) 得 \(B=R^{\mathsf T}\)，代入 \(Bp+t=\mathbf{0}\) 得 \(t=-R^{\mathsf T}p\)。</p>
+          </div>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>补验右逆 \(M_{\text{cam}}V = I\) 完成逆矩阵闭环。</strong>按第 2 章定义 2.1，逆矩阵须同时满足左右互逆。由第 2 章引理 2.6 与引理 2.5 直接验算：</p>
+            $$M_{\text{cam}}V = \begin{pmatrix}R & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}R^{\mathsf T} & -R^{\mathsf T}p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix}RR^{\mathsf T} & -RR^{\mathsf T}p + p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix}I & \mathbf{0} \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = I.$$
+            <p>由第 2 章性质 2.2，\(V = M_{\text{cam}}^{-1}\) 存在且唯一。</p>
+          </div>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 4</span><strong>展开点积形式并验证算例。</strong>\(R^{\mathsf T}\) 的三行依次是 \(r^{\mathsf T}, u^{\mathsf T}, f^{\mathsf T}\)，结合第 2 章引理 2.4（\(u^{\mathsf T}v=u\cdot v\)）得：</p>
+            $$V = \begin{pmatrix}R^{\mathsf T} & -R^{\mathsf T}p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix} r_x & r_y & r_z & -(r\cdot p) \\ u_x & u_y & u_z & -(u\cdot p) \\ f_x & f_y & f_z & -(f\cdot p) \\ 0 & 0 & 0 & 1 \end{pmatrix}.$$
+            <p>作用到任意世界点有 \(x_{\text{view}} = R^{\mathsf T}(x_{\text{world}}-p) = \bigl(r\cdot(x_{\text{world}}-p),\; u\cdot(x_{\text{world}}-p),\; f\cdot(x_{\text{world}}-p)\bigr)^{\mathsf T}\)，恰好是相对位移沿三根单位轴的有向投影（第 1 章问题 1.10）。<strong>算例</strong>：若 \(p=(0,2,-5)^{\mathsf T}\) 且无旋转（\(R=I\)），则世界原点 \((0,0,0,1)^{\mathsf T}\) 乘 \(V\) 得 \((0,-2,5,1)^{\mathsf T}\)，恰位于相机下方 \(2\) 单位、正前方 \(+5\) 单位处。</p>
+          </div>
+        </div>
+      </section>
+
       <section class="stage" id="sec-lab">
         <div class="controls">
           <div>
-            <p class="kicker">先动手 · 姿态与观察空间</p>
-            <h2>调节欧拉角与眼点，双视角观察</h2>
-            <p>可在右侧顶栏切换<strong>第一人称相机画面</strong>或<strong>外部观察相机三轴 \((r,u,f)\)</strong>，直观对照姿态变化。</p>
+            <p class="kicker">图示 · 相机姿态与双视角观察</p>
+            <h2>调节欧拉角与眼点，对照观察空间</h2>
+            <p>可在右侧顶栏切换<strong>相机所见画面</strong>或<strong>外部观察相机三轴 \((r,u,f)\)</strong>，直观对照姿态与视图矩阵输出。</p>
           </div>
 
           <div class="xyz-grid">
@@ -80,7 +279,7 @@
         <div class="stage-viewport">
           <div class="viewport-bar">
             <div class="presets">
-              <button class="preset-btn" id="btnCamFirst" style="border-color: var(--cyan); color: var(--cyan);">相机所见画面</button>
+              <button class="preset-btn active" id="btnCamFirst">相机所见画面</button>
               <button class="preset-btn" id="btnCamThird">外部观察相机轴</button>
             </div>
             <div class="presets">
@@ -89,115 +288,7 @@
               <button class="preset-btn" data-cam="0,0,30,0,0.6,-3.8">歪头 Roll</button>
             </div>
           </div>
-          <canvas id="camCanvas" width="620" height="470" aria-label="相机旋转与视图变换实验"></canvas>
-        </div>
-      </section>
-
-      <section class="math-box def" id="convention">
-        <h2 class="math-box-title"><span class="tag">定义 3.1</span><span>左手系相机初始约定与正转方向</span></h2>
-        <ul class="def-list">
-          <li>
-            <span class="def-key">初始姿态</span>
-            采用<strong>左手系、列向量</strong>约定。当相机位于世界原点、欧拉角为 \((0,0,0)\) 时，其局部右、上、前单位轴与世界标准基重合：
-            $$r_0 = e_1 = (1,0,0)^{\mathsf T}\ (\text{右}), \qquad u_0 = e_2 = (0,1,0)^{\mathsf T}\ (\text{上}), \qquad f_0 = e_3 = (0,0,1)^{\mathsf T}\ (\text{前}).$$
-          </li>
-          <li>
-            <span class="def-key">左手螺旋</span>
-            伸出左手，大拇指指向旋转轴正方向，其余四指弯曲方向即为正角度旋转方向：绕 \(+Z\) 正转把 \(+X\) 旋向 \(+Y\)；绕 \(+X\) 正转把 \(+Y\) 旋向 \(+Z\)；绕 \(+Y\) 正转把 \(+Z\) 旋向 \(+X\)。
-          </li>
-        </ul>
-      </section>
-
-      <section class="math-box prop" id="euler">
-        <h2 class="math-box-title"><span class="tag">命题 3.2</span><span>左手系单轴旋转矩阵与 Z→X→Y 复合</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>将相机的俯仰（Pitch）、偏航（Yaw）、滚转（Roll）欧拉角还原为世界空间中的三根正交单位轴。</blockquote>
-        <p>记俯仰角（绕 X）、偏航角（绕 Y）、滚转角（绕 Z）分别为 \((\theta_x, \theta_y, \theta_z)\)。按<strong>先 Z、后 X、后 Y</strong> 的顺序旋转，复合旋转矩阵为 \(R = R_y(\theta_y)\,R_x(\theta_x)\,R_z(\theta_z)\)，其中：</p>
-        $$
-        R_z(\theta_z)=\begin{pmatrix}\cos\theta_z&-\sin\theta_z&0\\\sin\theta_z&\cos\theta_z&0\\0&0&1\end{pmatrix},\quad
-        R_x(\theta_x)=\begin{pmatrix}1&0&0\\0&\cos\theta_x&-\sin\theta_x\\0&\sin\theta_x&\cos\theta_x\end{pmatrix},\quad
-        R_y(\theta_y)=\begin{pmatrix}\cos\theta_y&0&\sin\theta_y\\0&1&0\\-\sin\theta_y&0&\cos\theta_y\end{pmatrix}.
-        $$
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>用基向量的像写出 \(R_z\) 与 \(R_x\)。</strong>由定义 2.1，旋转矩阵的三列即 \(e_1,e_2,e_3\) 旋转后的坐标。绕 \(+Z\) 正转 \(\theta_z\) 时，\(e_3\) 不动；\(e_1\) 向 \(+Y\) 旋至 \((\cos\theta_z, \sin\theta_z, 0)^{\mathsf T}\)；\(e_2\) 向 \(-X\) 旋至 \((-\sin\theta_z, \cos\theta_z, 0)^{\mathsf T}\)，并排成列即得 \(R_z\)。同理在 \(Y\text{-}Z\) 平面内将 \(e_2\) 向 \(+Z\) 旋即得 \(R_x\)。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>特别核对 \(R_y\) 的正负号。</strong>绕 \(+Y\) 正转 \(\theta_y\) 时，\(e_2=(0,1,0)^{\mathsf T}\) 不动（第二列）。按左手螺旋，\(+Z\) 旋向 \(+X\)，故前向基向量 \(e_3=(0,0,1)^{\mathsf T}\) 旋至 \((\sin\theta_y, 0, \cos\theta_y)^{\mathsf T}\)（第三列）；而 \(+X\) 旋向 \(-Z\)，故 \(e_1=(1,0,0)^{\mathsf T}\) 旋至 \((\cos\theta_y, 0, -\sin\theta_y)^{\mathsf T}\)（第一列）。这也是 \(R_y\) 的 \(\pm\sin\theta_y\) 位置与 \(R_x, R_z\) 相反的原因。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 3</span><strong>复合顺序。</strong>由命题 2.2“右侧先发生”，对向量依次施加 \(R_z\)、再施加 \(R_x\)、最后施加 \(R_y\)，结果为 \(R_y\bigl(R_x(R_z v)\bigr) = (R_y R_x R_z)v\)。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box prop" id="view-matrix">
-        <h2 class="math-box-title"><span class="tag">问题 3.3</span><span>已知相机位姿，求解视图矩阵 \(V\)</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>在透视投影之前，对整个世界施加与相机相反的刚体变换，使相机归位到原点且朝向 \(+Z\)。</blockquote>
-        <ul class="cond-list">
-          <li><span class="def-key">已知</span>相机在世界空间中的眼点为 \(p=(p_x,p_y,p_z)^{\mathsf T}\)，其右、上、前三个两两正交的单位轴在世界空间中分别为 \(r, u, f\)。</li>
-          <li><span class="def-key">目标</span>求解 \(4\times 4\) 矩阵 \(V\)，把任意世界点齐次坐标 \((x_{\text{world}}, 1)^{\mathsf T}\) 变换为观察空间坐标 \((x_{\text{view}}, 1)^{\mathsf T}\)，使眼点 \(p\) 落到原点 \(\mathbf{0}\)，且 \(r, u, f\) 分别对齐到 \(+X, +Y, +Z\)。</li>
-        </ul>
-
-        <svg class="diagram-svg" viewBox="0 0 640 205" role="img" aria-label="世界坐标系与相机局部坐标系关系图">
-          <!-- 世界原点 O -->
-          <line x1="65" y1="168" x2="155" y2="168" stroke="rgba(251,113,133,0.7)" stroke-width="2"/>
-          <line x1="65" y1="168" x2="65" y2="85" stroke="rgba(52,211,153,0.7)" stroke-width="2"/>
-          <circle cx="65" cy="168" r="4.5" fill="#e8eef8"/>
-          <text x="28" y="186" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">世界原点 O</text>
-
-          <!-- 位移 p 到相机眼点 -->
-          <line x1="65" y1="168" x2="255" y2="128" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5,4"/>
-          <text x="140" y="162" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">眼点 p</text>
-
-          <!-- 相机眼点与三轴 r, u, f -->
-          <line x1="255" y1="128" x2="345" y2="96" stroke="#38bdf8" stroke-width="2.6"/>
-          <polygon points="345,96 334,95 338,104" fill="#38bdf8"/>
-          <text x="352" y="99" fill="#38bdf8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">前 f (+Z_view)</text>
-
-          <line x1="255" y1="128" x2="228" y2="48" stroke="#34d399" stroke-width="2.6"/>
-          <polygon points="228,48 226,59 236,56" fill="#34d399"/>
-          <text x="200" y="38" fill="#34d399" font-size="12" font-family="JetBrains Mono, Consolas, monospace">上 u (+Y_view)</text>
-
-          <line x1="255" y1="128" x2="322" y2="162" stroke="#fb7185" stroke-width="2.4"/>
-          <text x="328" y="168" fill="#fb7185" font-size="12" font-family="JetBrains Mono, Consolas, monospace">右 r (+X_view)</text>
-
-          <circle cx="255" cy="128" r="5" fill="#e8eef8"/>
-
-          <!-- 空间目标点 X_world 与相对位移 X_world - p -->
-          <line x1="255" y1="128" x2="475" y2="62" stroke="#fbbf24" stroke-width="2"/>
-          <circle cx="475" cy="62" r="5.5" fill="#fbbf24"/>
-          <text x="486" y="66" fill="#fbbf24" font-size="12" font-family="JetBrains Mono, Consolas, monospace">点 x_world</text>
-          <text x="365" y="72" fill="#fbbf24" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">相对向量 (x_world - p)</text>
-          <text x="365" y="184" fill="#cbd5e1" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">x_view 分量 = 将 (x_world - p) 分别向 r, u, f 做点积投影</text>
-        </svg>
-
-        <div class="proof-box">
-          <span class="proof-label">求解</span>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>写出相机局部到世界的旋转 \(R\)。</strong>局部空间的三个基向量 \(e_1,e_2,e_3\) 在世界空间中正是 \(r,u,f\)。由定义 2.1（矩阵的列是基向量的像），局部方向转到世界方向的矩阵三列必为 \(r,u,f\)：</p>
-            $$R e_1 = r,\quad R e_2 = u,\quad R e_3 = f \implies R = \begin{pmatrix}r & u & f\end{pmatrix} = \begin{pmatrix}r_x & u_x & f_x \\ r_y & u_y & f_y \\ r_z & u_z & f_z\end{pmatrix}.$$
-          </div>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>组合成相机到世界的齐次矩阵 \(M_{\text{cam}}\)。</strong>记三维列零向量 \(\mathbf{0}=(0,0,0)^{\mathsf T}\)。按“右侧先发生”，先用 \(R\) 旋转方向、再平移 \(+p\)，分块展开得：</p>
-            $$M_{\text{cam}} = \begin{pmatrix}I & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}R & \mathbf{0} \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix}I\cdot R + p\cdot \mathbf{0}^{\mathsf T} & I\cdot \mathbf{0} + p\cdot 1 \\ \mathbf{0}^{\mathsf T}\cdot R + 1\cdot \mathbf{0}^{\mathsf T} & \mathbf{0}^{\mathsf T}\cdot \mathbf{0} + 1\cdot 1\end{pmatrix} = \begin{pmatrix}R & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}.$$
-            <p>验算：局部点 \((x,y,z,1)^{\mathsf T}\) 左乘 \(M_{\text{cam}}\) 得 \((x r + y u + z f + p,\; 1)^{\mathsf T}\)，物理意义完全吻合。</p>
-          </div>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 3</span><strong>设四块全未知逆矩阵 \(V = \begin{pmatrix}B & t \\ c^{\mathsf T} & d\end{pmatrix}\) 联立求解。</strong>由 \(V M_{\text{cam}} = I\)：</p>
-            $$\begin{pmatrix}B & t \\ c^{\mathsf T} & d\end{pmatrix}\begin{pmatrix}R & p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix}BR & Bp + t \\ c^{\mathsf T}R & c^{\mathsf T}p + d\end{pmatrix} = \begin{pmatrix}I & \mathbf{0} \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}.$$
-            <p>• <strong>解第二行</strong>：因 \(r,u,f\) 正交归一，由命题 2.4 知 \(R R^{\mathsf T} = I\)。在 \(c^{\mathsf T}R = \mathbf{0}^{\mathsf T}\) 两边右乘 \(R^{\mathsf T}\) 得 \(c^{\mathsf T} = \mathbf{0}^{\mathsf T}\)，代入 \(c^{\mathsf T}p + d = 1\) 得 \(d = 1\)。</p>
-            <p>• <strong>解第一行</strong>：由 \(BR = I\) 及命题 2.4 解出 \(B = R^{-1} = R^{\mathsf T}\)；代入 \(Bp + t = \mathbf{0}\) 解出 \(t = -R^{\mathsf T}p\)。</p>
-          </div>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 4</span><strong>展开点积并验证算例。</strong>\(R^{\mathsf T}\) 的三行依次是 \(r^{\mathsf T}, u^{\mathsf T}, f^{\mathsf T}\)，乘列向量 \(p\) 即得视图矩阵：</p>
-            $$V = \begin{pmatrix}R^{\mathsf T} & -R^{\mathsf T}p \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix} = \begin{pmatrix} r_x & r_y & r_z & -(r\cdot p) \\ u_x & u_y & u_z & -(u\cdot p) \\ f_x & f_y & f_z & -(f\cdot p) \\ 0 & 0 & 0 & 1 \end{pmatrix}.$$
-            <p><strong>算例</strong>：若相机在 \(p=(0, 2, -5)^{\mathsf T}\) 且无旋转（\(r=e_1, u=e_2, f=e_3\)），则 \(t=(0, -2, 5)^{\mathsf T}\)。世界原点 \((0,0,0,1)^{\mathsf T}\) 乘 \(V\) 得 \((0,-2,5,1)^{\mathsf T}\)，恰位于相机下方 \(2\) 单位、正前方 \(+5\) 单位处。</p>
-          </div>
+          <canvas id="camCanvas" width="620" height="470" aria-label="相机旋转与视图变换图示"></canvas>
         </div>
       </section>
 
@@ -216,8 +307,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js"></script>
-  <script defer src="js/camera.js"></script>
+  <script defer src="js/canvas-kit.js?v=4"></script>
+  <script defer src="js/camera.js?v=2"></script>
   <script>
     renderMathInElement(document.body, {
       delimiters: [

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>矩阵与线性变换 · Rendering Pipeline Lab</title>
-  <meta name="description" content="交互式理解线性变换、矩阵复合、正交矩阵转置求逆、二维行列式绕序、齐次坐标与法线逆转置。">
+  <meta name="description" content="从零公理化推导一般矩阵乘法、转置反转律、正交矩阵转置求逆、分块矩阵乘法、二维行列式与法线逆转置矩阵。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
   <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/site.css?v=2">
 </head>
 <body>
   <header class="top">
@@ -26,28 +26,247 @@
     <aside class="side-toc" aria-label="本页目录">
       <p class="side-toc-title">本页目录</p>
       <ul>
-        <li><a href="#sec-lab">交互实验</a></li>
-        <li><a href="#meaning">线性变换与矩阵乘法</a></li>
-        <li><a href="#inverse">逆矩阵、正交与行列式</a></li>
-        <li><a href="#homogeneous">齐次坐标与法线逆转置</a></li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-def">一、定义与基础性质</a>
+          <ul class="toc-sub">
+            <li><a href="#def-matrix">2.1 矩阵、转置与乘法</a></li>
+            <li><a href="#prop-mul">2.2 结合律与逆唯一性</a></li>
+            <li><a href="#def-linear">2.3 线性变换与列意义</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-lemma">二、引理与证明</a>
+          <ul class="toc-sub">
+            <li><a href="#lemma-transpose">2.4 点积与乘积转置律</a></li>
+            <li><a href="#lemma-ortho">2.5 正交矩阵逆等于转置</a></li>
+            <li><a href="#lemma-block">2.6 4×4 分块乘法规则</a></li>
+            <li><a href="#lemma-det">2.7 二维行列式与绕序</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-app">三、图形学问题与求解</a>
+          <ul class="toc-sub">
+            <li><a href="#homogeneous">2.8 齐次坐标与平移</a></li>
+            <li><a href="#normal-matrix">2.9 求解法线变换矩阵</a></li>
+          </ul>
+        </li>
       </ul>
     </aside>
 
     <div class="doc-main">
       <p class="kicker">CHAPTER 02 · 线性变换</p>
       <h1>矩阵、正交求逆与法线逆转置</h1>
-      <p class="lede">先把矩阵还原成“基向量的去向”，再推导变换组合、正交求逆、齐次坐标平移，以及非等比缩放下法线保持垂直的条件。</p>
+      <p class="lede">从一般矩阵乘法与转置定义出发，零黑盒证明正交求逆与分块乘法，进而用齐次坐标统一平移并严格求解非等比缩放下的法线矩阵。</p>
       <div class="pipeline-note">
         <span class="badge">为什么重要</span>
-        <span>顶点坐标通过连续右乘模型、视图、投影矩阵完成阶段跨越；表面法线必须用模型左上角 \(3\times 3\) 矩阵的逆转置 \((M_3^{-1})^{\mathsf T}\) 变换才能在缩放和切变下保持垂直。</span>
+        <span>顶点坐标通过连续左乘模型、视图、投影矩阵完成阶段跨越；表面法线必须用模型左上角 \(3\times 3\) 矩阵的逆转置 \((M_3^{-1})^{\mathsf T}\) 变换才能在缩放和切变下保持垂直。</span>
       </div>
+
+      <!-- ==================== PART 1: 定义与基础性质 ==================== -->
+      <h2 class="statement" id="part-def"><span class="label">PART 1</span>定义与基础性质</h2>
+
+      <section class="math-box def" id="def-matrix">
+        <h2 class="math-box-title"><span class="tag">定义 2.1</span><span>矩阵、转置、单位矩阵、一般乘法与逆矩阵</span></h2>
+        <ul class="def-list">
+          <li>
+            <span class="def-key">矩阵与向量</span>
+            由 \(m\) 行 \(n\) 列实数组成的数表 \(A=(a_{ij})\) 称为 \(m\times n\) <strong>矩阵</strong>（\(a_{ij}\) 表示第 \(i\) 行第 \(j\) 列元素）。特别地，\(n\times 1\) 矩阵即<strong>列向量</strong>，\(1\times n\) 矩阵即<strong>行向量</strong>，\(m=n\) 时称 \(n\) 阶<strong>方阵</strong>。
+          </li>
+          <li>
+            <span class="def-key">转置 \(A^{\mathsf T}\)</span>
+            将 \(m\times n\) 矩阵 \(A\) 的行列互换得到 \(n\times m\) 矩阵 \(A^{\mathsf T}\)，其元素满足 \((A^{\mathsf T})_{ij} = a_{ji}\)。由定义直接有 \((A^{\mathsf T})^{\mathsf T} = A\)。
+          </li>
+          <li>
+            <span class="def-key">一般乘法</span>
+            当左矩阵 \(A\)（\(m\times k\)）的列数等于右矩阵 \(B\)（\(k\times n\)）的行数时，定义乘积 \(AB\) 为 \(m\times n\) 矩阵：
+            $$(AB)_{ij} = \sum_{r=1}^{k} a_{ir}\,b_{rj}.$$
+          </li>
+          <li>
+            <span class="def-key">单位阵与逆</span>
+            对角线为 \(1\)、其余为 \(0\) 的 \(n\) 阶方阵称为<strong>单位矩阵</strong> \(I_n\)（简记 \(I\)）。对方阵 \(A\)，若存在同阶方阵 \(B\) 满足 \(BA = AB = I\)，称 \(A\) <strong>可逆</strong>，称 \(B\) 为 \(A\) 的<strong>逆矩阵</strong>（记为 \(A^{-1}\)）。
+          </li>
+        </ul>
+      </section>
+
+      <section class="math-box def" id="prop-mul">
+        <h2 class="math-box-title"><span class="tag">性质 2.2</span><span>矩阵乘法结合律、单位元与逆矩阵唯一性</span></h2>
+        <p>对任意尺寸匹配可乘的矩阵 \(A,B,C\)，恒满足结合律 \((AB)C = A(BC)\) 与单位元性质 \(I_m A = A = A I_n\)（注意交换顺序一般不成立，\(AB \neq BA\)）。若方阵 \(A\) 的逆矩阵存在，则必唯一。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>结合律与单位元。</strong>设 \(A\) 为 \(m\times k\)、\(B\) 为 \(k\times p\)、\(C\) 为 \(p\times n\)。由定义 2.1 展开并用有限和交换求和次序：</p>
+            $$\bigl((AB)C\bigr)_{ij} = \sum_{s=1}^{p}\!\left(\sum_{r=1}^{k} a_{ir}b_{rs}\right)c_{sj} = \sum_{r=1}^{k} a_{ir}\!\left(\sum_{s=1}^{p} b_{rs}c_{sj}\right) = \bigl(A(BC)\bigr)_{ij}.$$
+            <p>又因 \((I_m)_{ir} = 1\) 仅在 \(r=i\) 时成立，故 \((I_m A)_{ij} = \sum_r (I_m)_{ir}a_{rj} = a_{ij}\)，即 \(I_m A = A\)；\(A I_n = A\) 同理。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>逆矩阵唯一性。</strong>设 \(B, C\) 均满足与 \(A\) 互逆（\(BA=AB=I\) 且 \(CA=AC=I\)），由 STEP 1 的结合律与单位元：</p>
+            $$B = BI = B(AC) = (BA)C = IC = C.$$
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box def" id="def-linear">
+        <h2 class="math-box-title"><span class="tag">定义 2.3</span><span>线性变换、列向量的几何意义与复合顺序</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>只要知道新坐标系的几根基轴在世界里指向哪，直接按列并排即可写出旋转或姿态矩阵；决定 \(P\cdot V\cdot M\cdot v\) 的右先左后顺序。</blockquote>
+        <p>设映射 \(T:\mathbb{R}^{n}\to\mathbb{R}^{n}\) 保持加法与数乘：\(T(u+v)=T(u)+T(v)\)，\(T(cu)=cT(u)\)，称 \(T\) 为<strong>线性变换</strong>。任意列向量 \(v=(v_1,\ldots,v_n)^{\mathsf T}=\sum_{j=1}^{n} v_j e_j\) 的像完全由标准基的像决定：</p>
+        $$T(v) = v_1 T(e_1) + v_2 T(e_2) + \cdots + v_n T(e_n).$$
+        <p>将 \(T(e_1),\ldots,T(e_n)\) 依次并排为 \(n\times n\) 方阵 \(A = \bigl(T(e_1)\;\cdots\;T(e_n)\bigr)\)，按定义 2.1 的矩阵乘列向量公式核对第 \(i\) 分量，恰好有 \((Av)_i = \sum_{j=1}^{n} a_{ij}v_j = \bigl(T(v)\bigr)_i\)。故 <strong>\(T(v)=Av\)，且矩阵 \(A\) 的第 \(j\) 列正是第 \(j\) 个标准基的像 \(A e_j = T(e_j)\)</strong>。</p>
+        <p>进一步，若先对 \(v\) 施加线性变换 \(B\)、再施加 \(A\)，由性质 2.2 结合律有 \(A(Bv) = (AB)v\)：在列向量左乘约定下，<strong>靠近向量的右侧矩阵先发生</strong>。</p>
+      </section>
+
+      <!-- ==================== PART 2: 引理与证明 ==================== -->
+      <h2 class="statement" id="part-lemma"><span class="label">PART 2</span>引理与证明</h2>
+
+      <section class="math-box prop" id="lemma-transpose">
+        <h2 class="math-box-title"><span class="tag">引理 2.4</span><span>点积转置恒等式与乘积转置反转律</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 引理 2.5（正交矩阵保度量）、问题 2.9（将法线垂直条件改写为矩阵方程并求解 \(G\)）。</blockquote>
+        <p>将 \(1\times 1\) 矩阵等同于标量实数，则：</p>
+        <ul class="def-list">
+          <li><span class="def-key">点积转置</span>对任意同维列向量 \(u,v\in\mathbb{R}^{n}\)，恒有 \(u\cdot v = u^{\mathsf T}v\)。</li>
+          <li><span class="def-key">反转律</span>对任意可乘矩阵 \(A\)（\(m\times k\)）与 \(B\)（\(k\times n\)），恒有 \((AB)^{\mathsf T} = B^{\mathsf T}A^{\mathsf T}\)；特别地，当 \(B=v\) 为列向量时 \((Av)^{\mathsf T} = v^{\mathsf T}A^{\mathsf T}\)。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>验证点积转置。</strong>\(u^{\mathsf T}\) 为 \(1\times n\) 行向量，其第 \((1,i)\) 元为 \(u_i\)。按定义 2.1 展开矩阵乘积得 \((u^{\mathsf T}v)_{11} = \sum_{i=1}^{n} u_i v_i = u\cdot v\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>验证乘积转置反转律。</strong>按定义 2.1 对比两端第 \((i,j)\) 个元素（\(1\le i\le n,\; 1\le j\le m\)）：</p>
+            $$\bigl((AB)^{\mathsf T}\bigr)_{ij} = (AB)_{ji} = \sum_{r=1}^{k} a_{jr}\,b_{ri} = \sum_{r=1}^{k} (B^{\mathsf T})_{ir}\,(A^{\mathsf T})_{rj} = (B^{\mathsf T}A^{\mathsf T})_{ij}.$$
+            <p>两端尺寸均为 \(n\times m\) 且逐元相等，故 \((AB)^{\mathsf T} = B^{\mathsf T}A^{\mathsf T}\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-ortho">
+        <h2 class="math-box-title"><span class="tag">引理 2.5</span><span>三维正交矩阵保度量且逆等于转置</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 2.9（证明纯旋转时法线矩阵退化为自身）、第 3 章问题 3.6（视图矩阵直接转置求逆）。</blockquote>
+        <p>三维方阵 \(A=(c_1\;\;c_2\;\;c_3)\) 若满足三列两两正交且模长均为 \(1\)（记为 \(c_i\cdot c_j = \delta_{ij}\)，等价于 \(A^{\mathsf T}A = I\)），称为<strong>正交矩阵</strong>。正交矩阵保持点积、长度与夹角不变，且满足 \(AA^{\mathsf T}=I\)，即 \(A^{-1}=A^{\mathsf T}\)。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>验证 \(A^{\mathsf T}A = I\) 与保点积。</strong>\(A^{\mathsf T}\) 的第 \(i\) 行正是 \(c_i^{\mathsf T}\)，由定义 2.1 与引理 2.4 得 \((A^{\mathsf T}A)_{ij} = c_i^{\mathsf T}c_j = c_i\cdot c_j = \delta_{ij}\)，故 \(A^{\mathsf T}A = I\)。对任意 \(v,w\in\mathbb{R}^{3}\)，由引理 2.4 与性质 2.2：</p>
+            $$(Av)\cdot(Aw) = (Av)^{\mathsf T}(Aw) = (v^{\mathsf T}A^{\mathsf T})(Aw) = v^{\mathsf T}(A^{\mathsf T}A)w = v^{\mathsf T}w = v\cdot w,$$
+            <p>从而长度与夹角均保持不变。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>用向量三重积证明“同时垂直于 \(c_1,c_2\) 的向量必共线于 \(c_1\times c_2\)”。</strong>记 \(n = c_1\times c_2\)。因 \(|c_1|=|c_2|=1\) 且 \(c_1\cdot c_2=0\)，由第 1 章引理 1.7 与引理 1.8 知 \(n\cdot c_1=n\cdot c_2=0\) 且 \(|n|=1\neq 0\)。对<strong>任意</strong>满足 \(v\cdot c_1 = v\cdot c_2 = 0\) 的 \(v\in\mathbb{R}^{3}\)，应用第 1 章引理 1.9（BAC–CAB）：</p>
+            $$v\times n = v\times(c_1\times c_2) = (v\cdot c_2)\,c_1 - (v\cdot c_1)\,c_2 = \mathbf{0}.$$
+            <p>由第 1 章引理 1.7（共线充要条件）及 \(n\neq\mathbf{0}\)，必存在实数 \(\lambda\) 使 \(v = \lambda n\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>导出右逆 \(AA^{\mathsf T} = I\)。</strong>先取 \(v=c_3\)，因 \(c_3\cdot c_1=c_3\cdot c_2=0\) 且 \(|c_3|=|n|=1\)，由 STEP 2 得 \(c_3 = \pm n\)（从而任何与 \(n\) 共线的向量也与 \(c_3\) 共线）。再对任意 \(x\in\mathbb{R}^{3}\)，构造 \(y = x - (c_1\cdot x)c_1 - (c_2\cdot x)c_2\)，直接点乘验得 \(y\cdot c_1 = y\cdot c_2 = 0\)，故由 STEP 2 知 \(y = \mu c_3\)。两边点乘 \(c_3\) 解得 \(\mu = c_3\cdot y = c_3\cdot x\)，移项并写成矩阵乘积（利用 \((A^{\mathsf T}x)_i = c_i\cdot x\)）：</p>
+            $$x = (c_1\cdot x)c_1 + (c_2\cdot x)c_2 + (c_3\cdot x)c_3 = A(A^{\mathsf T}x) = (AA^{\mathsf T})x.$$
+            <p>依次取 \(x=e_1,e_2,e_3\)，由定义 2.3 知 \(AA^{\mathsf T}\) 的三列正是 \(e_1,e_2,e_3\)，即 \(AA^{\mathsf T}=I\)。结合 \(A^{\mathsf T}A=I\) 与性质 2.2，得 \(A^{-1}=A^{\mathsf T}\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-block">
+        <h2 class="math-box-title"><span class="tag">引理 2.6</span><span>\(4\times 4\) 齐次分块矩阵乘法规则</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 约定 2.8（齐次矩阵作用于点与方向）、第 3 章问题 3.6（分块展开 \(M_{\text{cam}}\) 与联立求解视图矩阵 \(V\)）。</blockquote>
+        <p>将两个 \(4\times 4\) 矩阵按左上 \(3\times 3\)、右上 \(3\times 1\)、左下 \(1\times 3\)、右下 \(1\times 1\) 切分为四块，其乘积满足按块相乘规则：</p>
+        $$\begin{pmatrix}A & p \\ r^{\mathsf T} & s\end{pmatrix}\begin{pmatrix}B & q \\ u^{\mathsf T} & t\end{pmatrix} = \begin{pmatrix}AB + p u^{\mathsf T} & Aq + tp \\ r^{\mathsf T}B + s u^{\mathsf T} & r^{\mathsf T}q + st\end{pmatrix}.$$
+        <p>同理，右乘分块列向量 \(\begin{pmatrix}v \\ w\end{pmatrix}\)（\(v\in\mathbb{R}^{3},\; w\in\mathbb{R}\)）得 \(\begin{pmatrix}Av + wp \\ r^{\mathsf T}v + sw\end{pmatrix}\)。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <p>记左右两矩阵为 \(L, R\)。按定义 2.1，乘积第 \((i,j)\) 元为四项求和，拆为前 \(3\) 项与第 \(4\) 项之和：</p>
+          $$(LR)_{ij} = \sum_{k=1}^{4} L_{ik}R_{kj} = \sum_{k=1}^{3} L_{ik}R_{kj} + L_{i4}R_{4j}.$$
+          <p>分别讨论 \(i\in\{1,2,3\}\) 或 \(i=4\)、\(j\in\{1,2,3\}\) 或 \(j=4\) 这四种下标区间：前 \(3\) 项求和依次对应 \(AB\)、\(Aq\)、\(r^{\mathsf T}B\)、\(r^{\mathsf T}q\)，第 \(4\) 项依次对应 \(pu^{\mathsf T}\)、\(tp\)、\(su^{\mathsf T}\)、\(st\)，与分块公式逐块完全一致。右乘 \(4\times 1\) 分块列向量只需固定 \(j=1\) 同理拆分前 \(3\) 项与第 \(4\) 项即得。</p>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-det">
+        <h2 class="math-box-title"><span class="tag">引理 2.7</span><span>二维行列式的面积、绕序与可逆性判别</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 屏幕空间判断三角形顺/逆时针绕序与背面剔除，零值用于拦截退化三角形与不可逆奇异变换。</blockquote>
+        <p>定义二维方阵 \(A = \begin{pmatrix}a & b \\ c & d\end{pmatrix}\) 的<strong>行列式</strong>为 \(\det(A) = ad - bc\)。单位正方形经 \(A\) 变换后所得平行四边形的面积等于 \(|\det(A)|\)；\(\det(A)&gt;0\) 保持基向量逆时针绕序，\(\det(A)&lt;0\) 翻转绕序，\(\det(A)=0\) 时两列共线且 \(A\) 不可逆。</p>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <p>由定义 2.3，单位正方形由 \(e_1=(1,0)^{\mathsf T}, e_2=(0,1)^{\mathsf T}\) 张成，经 \(A\) 变换为两列 \(Ae_1=(a,c)^{\mathsf T}\) 与 \(Ae_2=(b,d)^{\mathsf T}\)。将其嵌入 \(z=0\) 平面记为 \(u=(a,c,0)\) 与 \(v=(b,d,0)\)，按第 1 章定义 1.3 计算叉积：</p>
+          $$u\times v = (0,\; 0,\; ad - bc) = (0,\; 0,\; \det(A)).$$
+          <p>由第 1 章引理 1.8，平行四边形面积为 \(|u\times v| = |\det(A)|\)。由第 1 章引理 1.7，\(\det(A)=0 \iff u\times v=\mathbf{0} \iff Ae_1, Ae_2\) 共线，此时存在不全为零的系数 \((x_1,x_2)\) 使 \(x_1(Ae_1)+x_2(Ae_2) = A(x_1,x_2)^{\mathsf T} = \mathbf{0}\)。若 \(A\) 存在逆矩阵 \(B\)，两边左乘 \(B\) 并用性质 2.2 得 \((x_1,x_2)^{\mathsf T} = B(Ax) = \mathbf{0}\)，矛盾，故 \(A\) 不可逆。</p>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3: 图形学问题与求解 ==================== -->
+      <h2 class="statement" id="part-app"><span class="label">PART 3</span>图形学问题与求解</h2>
+
+      <section class="math-box note" id="homogeneous">
+        <h2 class="math-box-title"><span class="tag">约定 2.8</span><span>齐次坐标统一线性变换与平移</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>让 \(4\times 4\) 矩阵的平移列只作用于顶点位置（\(w=1\)），同时自动屏蔽法线、切线与光线等方向向量（\(w=0\)）。</blockquote>
+        <p>由定义 2.3，任何线性变换必满足 \(T(\mathbf{0}) = T(0\cdot\mathbf{0}) = 0\cdot T(\mathbf{0}) = \mathbf{0}\)，因此 \(3\times 3\) 线性矩阵无法移动原点。为把三维平移 \(t=(t_x,t_y,t_z)^{\mathsf T}\) 纳入同一套矩阵乘法，引入第四分量 \(w\)，并由引理 2.6 验证分块乘法：</p>
+        <ul class="def-list">
+          <li>
+            <span class="def-key">位置点 (\(w=1\))</span>
+            空间位置写为 \(p=(x,y,z,1)^{\mathsf T}\)，受平移影响：\(\begin{pmatrix}M_3 & t \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}v\\1\end{pmatrix} = \begin{pmatrix}M_3 v + t \\ 1\end{pmatrix}\)。
+          </li>
+          <li>
+            <span class="def-key">方向向量 (\(w=0\))</span>
+            位移、切线与法线写为 \(d=(x,y,z,0)^{\mathsf T}\)，第四分量为 \(0\) 自动屏蔽平移列：\(\begin{pmatrix}M_3 & t \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}v \\ 0\end{pmatrix} = \begin{pmatrix}M_3 v \\ 0\end{pmatrix}\)。两点相减 \(p_2 - p_1\) 第四分量为 \(1-1=0\)（方向），点加方向 \(p + d\) 第四分量为 \(1+0=1\)（仍是点），代数上完全自洽。
+          </li>
+        </ul>
+      </section>
+
+      <section class="math-box prob" id="normal-matrix">
+        <h2 class="math-box-title"><span class="tag">问题 2.9</span><span>非等比缩放与切变下，求解法线变换矩阵 \(G\)</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>模型发生非等比缩放或切变后，直接改用法线矩阵 \(G\) 将顶点法线变换到世界空间并保持与表面垂直，防止后续光照方向算歪。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>模型变换矩阵的左上角 \(3\times 3\) 可逆子矩阵为 \(M_3\)。表面任意两点之差构成切向量 \(t = p_2 - p_1\)，原表面法线 \(n\) 与所有切向量垂直（\(n\cdot t = 0\)）。由约定 2.8，变换后两点为 \(M_3 p_1+t_0\) 与 \(M_3 p_2+t_0\)，故变换后切向量为 \(t' = M_3 t\)。</li>
+          <li><span class="def-key">目标</span>求解 \(3\times 3\) 矩阵 \(G\)，使变换后的法线 \(n' = Gn\) 对任意切向量始终保持垂直（\((Gn)\cdot(M_3 t) = 0\)）。</li>
+        </ul>
+
+        <svg class="diagram-svg" viewBox="0 0 640 205" role="img" aria-label="非等比缩放下法线错误变换与逆转置变换对比图">
+          <text x="58" y="28" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">变换前：n ⊥ t (90°)</text>
+          <line x1="65" y1="165" x2="185" y2="45" stroke="#94a3b8" stroke-width="2.4"/>
+          <text x="192" y="50" fill="#94a3b8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">表面切线 t</text>
+          <polyline points="118,112 110,104 118,96" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+          <line x1="125" y1="105" x2="68" y2="48" stroke="#38bdf8" stroke-width="2.5"/>
+          <polygon points="68,48 79,51 71,59" fill="#38bdf8"/>
+          <text x="48" y="42" fill="#38bdf8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">原法线 n</text>
+
+          <line x1="255" y1="108" x2="325" y2="108" stroke="rgba(148,163,184,0.5)" stroke-width="1.6"/>
+          <polygon points="325,108 316,103 316,113" fill="rgba(148,163,184,0.65)"/>
+          <text x="252" y="96" fill="#e8eef8" font-size="11" font-family="JetBrains Mono, Consolas, monospace">纵向压扁 0.5</text>
+
+          <text x="368" y="28" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">变换后：M₃n 跟着被压扁而失垂，(M₃⁻¹)ᵀn 保持 90°</text>
+          <line x1="370" y1="155" x2="550" y2="65" stroke="#94a3b8" stroke-width="2.4"/>
+          <text x="556" y="69" fill="#94a3b8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">t' = M₃t</text>
+
+          <line x1="460" y1="110" x2="390" y2="75" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="5,4"/>
+          <polygon points="390,75 401,75 397,84" fill="#fbbf24"/>
+          <text x="348" y="68" fill="#fbbf24" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">M₃n (歪了!)</text>
+
+          <line x1="460" y1="110" x2="424" y2="38" stroke="#34d399" stroke-width="2.6"/>
+          <polygon points="424,38 424,49 433,45" fill="#34d399"/>
+          <polyline points="470,105 465,95 455,100" fill="none" stroke="#34d399" stroke-width="1.6"/>
+          <text x="434" y="45" fill="#34d399" font-size="12" font-family="JetBrains Mono, Consolas, monospace">(M₃⁻¹)ᵀn (90°)</text>
+        </svg>
+
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>把垂直条件改写为矩阵乘积。</strong>由引理 2.4（\(u\cdot v = u^{\mathsf T}v\) 及 \((Gn)^{\mathsf T} = n^{\mathsf T}G^{\mathsf T}\)）与性质 2.2 结合律，垂直要求 \((Gn)\cdot(M_3 t)=0\) 等价于：</p>
+            $$(Gn)^{\mathsf T}(M_3 t) = n^{\mathsf T}(G^{\mathsf T} M_3)t = 0.$$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>解出法线矩阵 \(G\)。</strong>已知原空间满足 \(n^{\mathsf T}I t = 0\)。因法线只关心方向（对任意非零常数倍 \(\lambda\neq 0\) 不敏感，且变换后仍会归一化），只需令 \(G^{\mathsf T}M_3 = \lambda I\)。取最简 \(\lambda = 1\) 即 \(G^{\mathsf T}M_3 = I\)，两边右乘 \(M_3^{-1}\) 并用性质 2.2 得 \(G^{\mathsf T} = M_3^{-1}\)，两边再同时取转置（由定义 2.1 知 \((G^{\mathsf T})^{\mathsf T}=G\)）即得：</p>
+            $$G = (M_3^{-1})^{\mathsf T}.$$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>常见特例验算。</strong></p>
+            <p>• <strong>纯旋转（正交矩阵 \(M_3 = R\)）</strong>：由引理 2.5 知 \(R^{-1} = R^{\mathsf T}\)，故 \(G = (R^{\mathsf T})^{\mathsf T} = R = M_3\)，直接用原矩阵即可。</p>
+            <p>• <strong>沿轴非等比缩放 \(S = \operatorname{diag}(s_x,s_y,s_z)\)</strong>：直接相乘验得 \(S^{-1} = \operatorname{diag}(1/s_x,1/s_y,1/s_z)\) 且对角阵转置不变，故 \(G = S^{-1}\)（表面某轴压扁一半，法线该分量恰好拉长 \(2\) 倍以保持垂直）。</p>
+            <p>• <strong>先缩放后旋转 \(M_3 = RS\)</strong>：由性质 2.2 易验 \((S^{-1}R^{-1})(RS)=I\)（即 \(M_3^{-1}=S^{-1}R^{\mathsf T}\)），再由引理 2.4 反转律得 \(G = (S^{-1}R^{\mathsf T})^{\mathsf T} = R S^{-1}\)——旋转部分保持原方向，缩放部分自动取倒数，变换后归一化即可（零法线保留零）。</p>
+          </div>
+        </div>
+      </section>
 
       <section class="stage" id="sec-lab">
         <div class="controls">
           <div>
-            <p class="kicker">先动手 · 二维变换与法线</p>
-            <h2>拖基向量，看图形与法线怎么变</h2>
-            <p>青色为原基向量 \(e_1, e_2\)，珊瑚红为变换后的 \(Ae_1, Ae_2\)。可直接拖画布端点或改下方矩阵元素。</p>
+            <p class="kicker">图示 · 二维变换、行列式与法线对比</p>
+            <h2>拖动基向量，对比 \(M_3 n\) 与 \((M_3^{-1})^{\mathsf T}n\)</h2>
+            <p>青色为原基向量 \(e_1, e_2\)，珊瑚红为变换后的 \(Ae_1, Ae_2\)。可直接拖画布端点或改下方矩阵元素，观察切变与非等比缩放下的面积 \(\det(A)\) 与法线夹角。</p>
           </div>
           <div>
             <label for="a">二维矩阵 \(A = \begin{pmatrix}a & b \\ c & d\end{pmatrix}\)</label>
@@ -71,153 +290,10 @@
               <button class="preset-btn" data-m="-1,0,0,1">镜像翻转</button>
             </div>
             <div class="presets">
-              <button class="preset-btn" id="btnToggleNormal" style="border-color: var(--cyan); color: var(--cyan);">法线对比：开启</button>
+              <button class="preset-btn active" id="btnToggleNormal">法线对比：开启</button>
             </div>
           </div>
-          <canvas id="canvas" width="620" height="470" aria-label="二维矩阵变换与法线对比实验"></canvas>
-        </div>
-      </section>
-
-      <h2 class="statement" id="meaning"><span class="label">PART 1</span>线性变换与矩阵乘法</h2>
-
-      <section class="math-box def">
-        <h2 class="math-box-title"><span class="tag">定义 2.1</span><span>线性变换与列向量的几何意义</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>只要知道新坐标系的几根基轴在世界里指向哪，直接按列并排即可写出旋转或姿态矩阵。</blockquote>
-        <p>设映射 \(T:\mathbb{R}^{n}\to\mathbb{R}^{n}\) 保持加法与数乘（即 \(T(u+v)=T(u)+T(v)\)，\(T(cu)=cT(u)\)）。记标准基为 \(e_1,\ldots,e_n\)，任意列向量 \(v=(v_1,\ldots,v_n)^{\mathsf T} = \sum_{j=1}^{n} v_j e_j\) 的像完全由基向量的像决定：</p>
-        $$T(v) = v_1 T(e_1) + v_2 T(e_2) + \cdots + v_n T(e_n).$$
-        <p>将 \(n\) 个列向量 \(T(e_1),\ldots,T(e_n)\) 依次并排写成 \(n\times n\) 数表 \(A = \bigl(T(e_1)\;\cdots\;T(e_n)\bigr)\)，称为 \(T\) 的<strong>矩阵</strong>：<strong>矩阵 \(A\) 的第 \(j\) 列就是第 \(j\) 个基向量的像 \(A e_j = T(e_j)\)</strong>。</p>
-      </section>
-
-      <section class="math-box prop" id="multiply">
-        <h2 class="math-box-title"><span class="tag">命题 2.2</span><span>矩阵乘向量与变换复合（右侧先发生）</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>决定顶点变换 \(P\cdot V\cdot M\cdot v\) 以及 \(Z\to X\to Y\) 欧拉角复合矩阵的左右相乘顺序。</blockquote>
-        <p>设 \(A=(a_{ij})\)，\(B=(b_{ij})\) 为 \(n\times n\) 矩阵，列向量 \(v=(v_1,\ldots,v_n)^{\mathsf T}\)。按定义 2.1 有 \((Av)_i = \sum_{j=1}^{n} a_{ij}v_j\)。若先对 \(v\) 施加变换 \(B\)、再施加变换 \(A\)，则复合变换 \(A(Bv)\) 对应的矩阵乘积 \(AB\) 元素必为：</p>
-        $$(AB)_{ij} = \sum_{k=1}^{n} a_{ik} b_{kj}, \qquad (AB)v = A(Bv).$$
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>展开复合分量。</strong>记 \(w = Bv\)，则 \(w_k = \sum_{j=1}^{n} b_{kj}v_j\)。再乘 \(A\) 取第 \(i\) 行：</p>
-            $$\bigl(A(Bv)\bigr)_i = \sum_{k=1}^{n} a_{ik} w_k = \sum_{k=1}^{n} a_{ik}\!\left(\sum_{j=1}^{n} b_{kj}v_j\right) = \sum_{j=1}^{n}\!\left(\sum_{k=1}^{n} a_{ik}b_{kj}\right)v_j.$$
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>对比系数与顺序。</strong>与 \(\bigl((AB)v\bigr)_i = \sum_{j=1}^{n}(AB)_{ij}v_j\) 比较即得 \((AB)_{ij} = \sum_k a_{ik}b_{kj}\)。注意在列向量左乘矩阵约定下，\(A(Bv)\) 中离向量最近的<strong>右侧矩阵 \(B\) 先发生</strong>；有限和可交换求和号故满足结合律 \((AB)C = A(BC)\)，但交换顺序通常改变几何结果（\(AB \neq BA\)）。</p>
-          </div>
-        </div>
-      </section>
-
-      <h2 class="statement" id="inverse"><span class="label">PART 2</span>逆矩阵、正交矩阵与有向面积</h2>
-
-      <section class="math-box prop">
-        <h2 class="math-box-title"><span class="tag">命题 2.3</span><span>单位矩阵与逆矩阵的唯一性</span></h2>
-        <p>对角线为 \(1\)、其余为 \(0\) 的单位矩阵 \(I\) 满足 \(AI = IA = A\)。若存在方阵 \(B\) 使 \(BA = AB = I\)，称 \(B\) 为 \(A\) 的<strong>逆矩阵</strong>（记为 \(A^{-1}\)）；若逆矩阵存在则必唯一。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <p>设 \(B, C\) 均满足与 \(A\) 互逆（\(BA=AB=I\) 且 \(CA=AC=I\)），由乘法结合律：</p>
-          $$B = BI = B(AC) = (BA)C = IC = C.$$
-        </div>
-      </section>
-
-      <section class="math-box prop" id="orthogonal">
-        <h2 class="math-box-title"><span class="tag">命题 2.4</span><span>正交矩阵保度量且逆等于转置</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>相机旋转矩阵是正交矩阵，将世界搬入观察空间求逆时只需直接转置，无需通用矩阵求逆。</blockquote>
-        <p>将矩阵 \(A=(a_{ij})\) 行列互换得到<strong>转置矩阵</strong> \(A^{\mathsf T}=(a_{ji})\)。对于三维方阵 \(A=(c_1\;\;c_2\;\;c_3)\)，若其列向量两两正交且模长均为 \(1\)（等价于 \(A^{\mathsf T}A = I\)），称 \(A\) 为<strong>正交矩阵</strong>。正交矩阵保持点积、长度与夹角不变，且满足 \(A A^{\mathsf T} = I\)，即 \(A^{-1} = A^{\mathsf T}\)。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>验证 \(A^{\mathsf T}A = I\) 与保点积。</strong>\(A^{\mathsf T}\) 的第 \(i\) 行正是 \(c_i^{\mathsf T}\)，故 \((A^{\mathsf T}A)_{ij} = c_i\cdot c_j\)；列向量正交归一恰等价于 \(A^{\mathsf T}A = I\)。对任意 \(v,w\in\mathbb{R}^{3}\)，\((Av)\cdot(Aw) = (Av)^{\mathsf T}(Aw) = v^{\mathsf T}(A^{\mathsf T}A)w = v^{\mathsf T}w = v\cdot w\)，从而长度与夹角不变。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>证明右逆 \(AA^{\mathsf T} = I\)。</strong>因 \(c_1,c_2\) 正交且模长为 \(1\)，由命题 1.7 与 1.9 知 \(c_1\times c_2\) 垂直于 \(c_1,c_2\) 且模长为 \(1\)；而同样垂直于 \(c_1,c_2\) 的单位向量只有 \(\pm(c_1\times c_2)\)，故 \(c_3 = \pm(c_1\times c_2)\)。对任意 \(x\in\mathbb{R}^{3}\)，令 \(y = x - (c_1\cdot x)c_1 - (c_2\cdot x)c_2\)，直接点乘验证知 \(y\cdot c_1 = y\cdot c_2 = 0\)，故 \(y\) 必与 \(c_3\) 共线，即 \(y = (c_3\cdot x)c_3\)。移项得正交展开：</p>
-            $$x = (c_1\cdot x)c_1 + (c_2\cdot x)c_2 + (c_3\cdot x)c_3 = A(A^{\mathsf T}x) = (AA^{\mathsf T})x.$$
-            <p>对任意 \(x\) 成立故 \(AA^{\mathsf T} = I\)。结合 \(A^{\mathsf T}A = I\) 与命题 2.3，得 \(A^{-1} = A^{\mathsf T}\)。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box prop" id="determinant">
-        <h2 class="math-box-title"><span class="tag">命题 2.5</span><span>二维行列式的面积与绕序几何意义</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>屏幕空间用其符号判断三角形顺/逆时针绕序与背面剔除，零值用于拦截退化三角形；三维中用于检测负缩放镜像。</blockquote>
-        <p>定义二维矩阵 \(A = \begin{pmatrix}a & b \\ c & d\end{pmatrix}\) 的行列式为 \(\det(A) = ad - bc\)。单位正方形经 \(A\) 变换后所得平行四边形的面积等于 \(|\det(A)|\)；\(\det(A)&gt;0\) 保持基向量逆时针绕序，\(\det(A)&lt;0\) 翻转绕序，\(\det(A)=0\) 时图形退化共线且 \(A\) 不可逆。</p>
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <p>单位正方形由 \(e_1=(1,0)^{\mathsf T}\) 与 \(e_2=(0,1)^{\mathsf T}\) 张成，经 \(A\) 变换为 \(Ae_1=(a,c)^{\mathsf T}\) 与 \(Ae_2=(b,d)^{\mathsf T}\)。将其嵌入 \(z=0\) 平面记为 \(u=(a,c,0)\) 与 \(v=(b,d,0)\)，由定义 1.5 计算叉积：</p>
-          $$u\times v = (0,\; 0,\; ad - bc) = (0,\; 0,\; \det(A)).$$
-          <p>由命题 1.9，平行四边形面积为 \(|u\times v| = |\det(A)|\)；由命题 1.8，\(\det(A)=0 \iff u\times v=\mathbf{0} \iff Ae_1, Ae_2\) 共线（此时存在非零向量映射到 \(\mathbf{0}\)，故不可逆）。</p>
-        </div>
-      </section>
-
-      <h2 class="statement" id="homogeneous"><span class="label">PART 3</span>齐次坐标与法线逆转置</h2>
-
-      <section class="math-box def">
-        <h2 class="math-box-title"><span class="tag">定义 2.6</span><span>齐次坐标统一线性变换与平移</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>让 \(4\times 4\) 矩阵的平移列只作用于顶点位置（\(w=1\)），同时自动屏蔽法线、切线与光线等方向向量（\(w=0\)）。</blockquote>
-        <p>线性变换必满足 \(T(\mathbf{0})=\mathbf{0}\)，无法直接移动原点。为把三维平移 \(t=(t_x,t_y,t_z)^{\mathsf T}\) 纳入矩阵乘法，引入第四分量 \(w\)：</p>
-        <ul class="def-list">
-          <li>
-            <span class="def-key">位置点 (\(w=1\))</span>
-            空间位置写为 \(p=(x,y,z,1)^{\mathsf T}\)，受平移影响：\(\begin{pmatrix}M_3 & t \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}x\\y\\z\\1\end{pmatrix} = \begin{pmatrix}M_3 v + t \\ 1\end{pmatrix}\)。
-          </li>
-          <li>
-            <span class="def-key">方向向量 (\(w=0\))</span>
-            位移、切线与法线写为 \(v=(x,y,z,0)^{\mathsf T}\)，第四分量为 \(0\) 自动屏蔽平移列：\(\begin{pmatrix}M_3 & t \\ \mathbf{0}^{\mathsf T} & 1\end{pmatrix}\begin{pmatrix}v \\ 0\end{pmatrix} = \begin{pmatrix}M_3 v \\ 0\end{pmatrix}\)。两点相减 \(p_2 - p_1\) 第四分量为 \(1-1=0\)（方向），点加方向 \(p + v\) 第四分量为 \(1+0=1\)（仍是点），代数上完全自洽。
-          </li>
-        </ul>
-      </section>
-
-      <section class="math-box prop" id="normal-matrix">
-        <h2 class="math-box-title"><span class="tag">问题 2.7</span><span>非等比缩放与切变下，求解法线变换矩阵 \(G\)</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>模型发生非等比缩放或切变后，将顶点法线变换到世界空间并保持与表面垂直，防止后续光照方向算歪。</blockquote>
-        <p><strong>已知</strong>：设模型变换的左上角 \(3\times 3\) 可逆子矩阵为 \(M_3\)。表面上任意两点之差构成切向量 \(t = p_2 - p_1\)，原表面法线 \(n\) 与所有切向量垂直（\(n\cdot t = n^{\mathsf T}t = 0\)）。变换后表面两点变为 \(M_3 p_1+t_0\) 与 \(M_3 p_2+t_0\)，故变换后切向量为 \(t' = M_3 t\)。</p>
-        <p><strong>目标</strong>：求解 \(3\times 3\) 矩阵 \(G\)，使变换后的法线 \(n' = Gn\) 对任意切向量始终保持垂直（\((Gn)\cdot(M_3 t) = 0\)）。</p>
-
-        <svg class="diagram-svg" viewBox="0 0 640 205" role="img" aria-label="非等比缩放下法线错误变换与逆转置变换对比图">
-          <!-- 左图：原始表面 (45度斜面) -->
-          <text x="58" y="28" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">变换前：n ⊥ t (90°)</text>
-          <line x1="65" y1="165" x2="185" y2="45" stroke="#94a3b8" stroke-width="2.4"/>
-          <text x="192" y="50" fill="#94a3b8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">表面切线 t</text>
-          <!-- 直角符号 -->
-          <polyline points="118,112 110,104 118,96" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
-          <!-- 原法线 n -->
-          <line x1="125" y1="105" x2="68" y2="48" stroke="#38bdf8" stroke-width="2.5"/>
-          <polygon points="68,48 79,51 71,59" fill="#38bdf8"/>
-          <text x="48" y="42" fill="#38bdf8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">原法线 n</text>
-
-          <!-- 中间箭头：纵向压扁一半 M3 = diag(1, 0.5) -->
-          <line x1="255" y1="108" x2="325" y2="108" stroke="rgba(148,163,184,0.5)" stroke-width="1.6"/>
-          <polygon points="325,108 316,103 316,113" fill="rgba(148,163,184,0.65)"/>
-          <text x="252" y="96" fill="#e8eef8" font-size="11" font-family="JetBrains Mono, Consolas, monospace">纵向压扁 0.5</text>
-
-          <!-- 右图：压扁后的表面 t' = (1, 0.5) -->
-          <text x="368" y="28" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">变换后：M₃n 跟着被压扁而失垂，(M₃⁻¹)ᵀn 保持 90°</text>
-          <line x1="370" y1="155" x2="550" y2="65" stroke="#94a3b8" stroke-width="2.4"/>
-          <text x="556" y="69" fill="#94a3b8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">t' = M₃t</text>
-
-          <!-- 错误法线 M3*n = (-1, 0.5) 虚线琥珀色 -->
-          <line x1="460" y1="110" x2="390" y2="75" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="5,4"/>
-          <polygon points="390,75 401,75 397,84" fill="#fbbf24"/>
-          <text x="348" y="68" fill="#fbbf24" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">M₃n (歪了!)</text>
-
-          <!-- 正确法线 (M3^-1)^T * n = (-1, 2) 方向 -->
-          <line x1="460" y1="110" x2="424" y2="38" stroke="#34d399" stroke-width="2.6"/>
-          <polygon points="424,38 424,49 433,45" fill="#34d399"/>
-          <!-- 直角符号 -->
-          <polyline points="470,105 465,95 455,100" fill="none" stroke="#34d399" stroke-width="1.6"/>
-          <text x="434" y="45" fill="#34d399" font-size="12" font-family="JetBrains Mono, Consolas, monospace">(M₃⁻¹)ᵀn (90°)</text>
-        </svg>
-
-        <div class="proof-box">
-          <span class="proof-label">求解</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>把垂直条件改写为矩阵乘积。</strong>利用点积转置恒等式 \(u\cdot v = u^{\mathsf T}v\) 及 \((Gn)^{\mathsf T} = n^{\mathsf T}G^{\mathsf T}\)，垂直要求变为：</p>
-            $$(Gn)^{\mathsf T}(M_3 t) = n^{\mathsf T}(G^{\mathsf T} M_3)t = 0.$$
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>解出 \(G\)。</strong>已知原空间满足 \(n^{\mathsf T}I t = 0\)。令 \(G^{\mathsf T}M_3 = I\)，两边右乘 \(M_3^{-1}\) 得 \(G^{\mathsf T} = M_3^{-1}\)，两边再同时取转置即得唯一解：</p>
-            $$G = (M_3^{-1})^{\mathsf T}.$$
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 3</span><strong>几何直觉与特例。</strong>任意可逆变换均可看成“旋转”与“沿轴缩放”的组合：<strong>求逆</strong>把缩放翻成倒数（表面拉宽 2 倍，法线分量缩为 \(1/2\)），但也顺手把旋转旋反了；<strong>再取一次转置</strong>（因正交矩阵 \(R^{-1}=R^{\mathsf T}\) 且缩放对角阵转置不变）刚好把旋反的旋转扳回正向，同时留住缩放倒数。因此纯旋转时 \(G = M_3\)，含非等比缩放或切变时必须用 \((M_3^{-1})^{\mathsf T}\) 并在变换后归一化（零法线保留零）。</p>
-          </div>
+          <canvas id="canvas" width="620" height="470" aria-label="二维矩阵变换与法线对比图示"></canvas>
         </div>
       </section>
 
@@ -236,8 +312,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js"></script>
-  <script defer src="js/matrix.js"></script>
+  <script defer src="js/canvas-kit.js?v=4"></script>
+  <script defer src="js/matrix.js?v=2"></script>
   <script>
     renderMathInElement(document.body, {
       delimiters: [

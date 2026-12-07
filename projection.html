@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>透视投影与视口映射 · Rendering Pipeline Lab</title>
-  <meta name="description" content="交互式探索观察空间、齐次裁剪锥与 NDC 标准盒，严格推导透视投影矩阵与非线性深度。">
+  <meta name="description" content="从视口、NDC 与视锥体定义出发，先证明固定矩阵无法直接除以 z，再逐步求解透视投影矩阵、1/z 深度映射与齐次裁剪空间。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
   <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/site.css?v=2">
 </head>
 <body>
   <header class="top">
@@ -26,34 +26,250 @@
     <aside class="side-toc" aria-label="本页目录">
       <p class="side-toc-title">本页目录</p>
       <ul>
-        <li><a href="#sec-lab">交互实验</a></li>
-        <li><a href="#frustum">视口、NDC 与视锥体</a></li>
-        <li><a href="#xy-solve">求解横向与纵向投影</a></li>
-        <li><a href="#depth">求解深度映射 [0, 1]</a></li>
-        <li><a href="#matrix">透视矩阵与齐次裁剪</a></li>
-        <li><a href="#clip-why">为什么停在裁剪空间</a></li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-def">一、定义与基础性质</a>
+          <ul class="toc-sub">
+            <li><a href="#frustum">4.1 视口、NDC 与视锥体</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-lemma">二、引理与证明</a>
+          <ul class="toc-sub">
+            <li><a href="#lemma-nonlinear">4.2 常数矩阵不可直接除 z</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-app">三、图形学问题与求解</a>
+          <ul class="toc-sub">
+            <li><a href="#xy-solve">4.3 求解横纵投影映射</a></li>
+            <li><a href="#depth">4.4 求解深度映射 [0, 1]</a></li>
+            <li><a href="#matrix">4.5 透视矩阵与齐次裁剪</a></li>
+            <li><a href="#clip-why">4.6 三空间对照与裁剪停顿</a></li>
+          </ul>
+        </li>
       </ul>
     </aside>
 
     <div class="doc-main">
       <p class="kicker">CHAPTER 04 · 裁剪与屏幕</p>
       <h1>透视投影、非线性深度与连续视口</h1>
-      <p class="lede">先把终点（NDC 标准盒与屏幕视口）定义清楚，再从几何约束一步步解出透视投影矩阵的每一个系数。</p>
+      <p class="lede">先把终点（NDC 标准盒与屏幕视口）定义清楚，再证明为什么必须借助齐次分量 \(W_{\text{clip}} = z\)，最后从几何约束逐步解出透视投影矩阵的每一个系数。</p>
       <div class="pipeline-note">
         <span class="badge">为什么重要</span>
-        <span>透视矩阵将视锥体规整为 \(45^\circ\) 齐次裁剪锥，把原始深度暂存入 \(W_{\text{clip}}\)，再经透视除法落入 NDC 与屏幕像素。</span>
+        <span>透视矩阵将视锥体规整为 \(45^\circ\) 齐次裁剪锥，把原始深度暂存入 \(W_{\text{clip}}\)，裁剪后再经透视除法落入 NDC 与连续屏幕坐标。</span>
       </div>
+
+      <!-- ==================== PART 1: 定义与基础性质 ==================== -->
+      <h2 class="statement" id="part-def"><span class="label">PART 1</span>定义与基础性质</h2>
+
+      <section class="math-box def" id="frustum">
+        <h2 class="math-box-title"><span class="tag">定义 4.1</span><span>视口、NDC 标准盒与观察空间视锥体</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>裁剪并完成透视除法后，将标准盒内的 NDC 坐标线性映射到帧缓冲连续像素边界 \([0, W_{\text{px}}]\times[0, H_{\text{px}}]\)。</blockquote>
+        <p>在第 3 章问题 3.6 将世界变换到观察空间后，相机已固定在原点 \(O(0,0,0)\) 且朝向 \(+Z\)。一次性固定以下三组几何量：</p>
+        <ul class="def-list">
+          <li>
+            <span class="def-key">1. 视口</span>
+            输出图像是像素宽 \(W_{\text{px}} &gt; 0\)、像素高 \(H_{\text{px}} &gt; 0\) 的矩形缓冲（正方形像素），记屏幕宽高比 \(a = W_{\text{px}} / H_{\text{px}}\)。原点在左下角，像素 \((i,j)\) 的中心位于 \((i+0.5,\,j+0.5)\)。
+          </li>
+          <li>
+            <span class="def-key">2. NDC 盒</span>
+            <strong>归一化设备坐标（NDC）</strong>是与分辨率无关的标准盒 \((x_{\text{ndc}}, y_{\text{ndc}}, z_{\text{ndc}}) \in [-1, 1]\times[-1, 1]\times[0, 1]\)，按均匀一次函数映射到连续视口边界 \([0, W_{\text{px}}]\times[0, H_{\text{px}}]\)：
+            $$x_{\text{screen}} = \frac{x_{\text{ndc}} + 1}{2}\,W_{\text{px}}, \qquad y_{\text{screen}} = \frac{y_{\text{ndc}} + 1}{2}\,H_{\text{px}}.$$
+          </li>
+          <li>
+            <span class="def-key">3. 视锥体</span>
+            观察空间中，近平面为 \(z = z_n\)，远平面为 \(z = z_f\)（\(0 &lt; z_n &lt; z_f\)）。上下边界面关于 \(+Z\) 对称，总张角为<strong>垂直视野角</strong> \(\theta \in (0, \pi)\)，故上下半角均为 \(\theta/2\)。
+          </li>
+        </ul>
+      </section>
+
+      <!-- ==================== PART 2: 引理与证明 ==================== -->
+      <h2 class="statement" id="part-lemma"><span class="label">PART 2</span>引理与证明</h2>
+
+      <section class="math-box prop" id="lemma-nonlinear">
+        <h2 class="math-box-title"><span class="tag">引理 4.2</span><span>固定 \(4\times 4\) 常数矩阵无法直接输出除以变量 \(z\) 的分量</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 4.4 与问题 4.5（严格证明透视投影必须拆分为“常数矩阵输出齐次裁剪坐标 + 透视除法”两步）。</blockquote>
+        <p>设 \(s_x &gt; 0\) 为正常数。不存在与顶点坐标无关的常数行向量 \((m_0, m_1, m_2, m_3)\)，能使对一切 \(x, y \in \mathbb{R}\) 与 \(z &gt; 0\) 恒有：</p>
+        $$(m_0, m_1, m_2, m_3)\begin{pmatrix}x \\ y \\ z \\ 1\end{pmatrix} = \frac{s_x\,x}{z}.$$
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>消去常数项与 \(z\) 项。</strong>反证法：假设存在这样的常数 \((m_0,m_1,m_2,m_3)\)，按第 2 章定义 2.1 展开得 \(m_0 x + m_1 y + m_2 z + m_3 = \frac{s_x x}{z}\)。先令 \(x=0,\, y=0\)，对一切 \(z &gt; 0\) 恒有 \(m_2 z + m_3 = 0\)。分别代入 \(z=1\) 与 \(z=2\) 得 \(m_2 + m_3 = 0\) 与 \(2m_2 + m_3 = 0\)，两式相减即解得 \(m_2 = 0,\; m_3 = 0\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>代入两点导出矛盾。</strong>再令 \(x=1,\, y=0\)，等式化简为 \(m_0 = s_x / z\)。分别代入 \(z=1\) 与 \(z=2\)，得 \(m_0 = s_x\) 且 \(m_0 = s_x / 2\)，推出 \(s_x = 0\)，与 \(s_x &gt; 0\) 矛盾。故要将透视纳入常数 \(4\times 4\) 矩阵连乘，只能用前三行输出分子 \((X_{\text{clip}}, Y_{\text{clip}}, Z_{\text{clip}})\)，用第四行 \((0,0,1,0)\) 将分母抄入 \(W_{\text{clip}} = z\)，出矩阵后再统一执行透视除法。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3: 图形学问题与求解 ==================== -->
+      <h2 class="statement" id="part-app"><span class="label">PART 3</span>图形学问题与求解</h2>
+
+      <section class="math-box prob" id="xy-solve">
+        <h2 class="math-box-title"><span class="tag">问题 4.3</span><span>由视锥体与无畸变条件，求解 \(x_{\text{ndc}}, y_{\text{ndc}}\)</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>根据垂直视野角 \(\theta\) 与屏幕宽高比 \(a\) 算出横纵缩放系数 \(s_x, s_y\)，填充透视投影矩阵的第 0、1 行。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>观察空间前方任意一点 \(P(x, y, z)\)（\(z &gt; 0\)），视口、NDC 与视锥体如定义 4.1。</li>
+          <li><span class="def-key">条件 1</span>在固定深度 \(z\) 的垂直截面上，\((x, y)\) 均匀线性映射到 \((x_{\text{ndc}}, y_{\text{ndc}})\)，且轴心 \((0, 0, z)\) 映射到 \((0, 0)\)。</li>
+          <li><span class="def-key">条件 2</span>该截面上的视锥体上下边界，恰好映射到 \(y_{\text{ndc}} = \pm 1\)。</li>
+          <li><span class="def-key">条件 3</span>该截面上等长的横纵步幅（\(\Delta x = \Delta y\)），落到屏幕上像素跨度也相等（\(\Delta x_{\text{screen}} = \Delta y_{\text{screen}}\)，保证正方形不变形）。</li>
+        </ul>
+
+        <svg class="diagram-svg" viewBox="0 0 640 220" role="img" aria-label="深度 z 截面上的半高与点高度示意图">
+          <line x1="48" y1="120" x2="430" y2="120" stroke="rgba(148,163,184,0.45)" stroke-width="1.5"/>
+          <polygon points="430,120 421,115 421,125" fill="rgba(148,163,184,0.6)"/>
+          <text x="406" y="140" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">+Z</text>
+
+          <line x1="56" y1="120" x2="395" y2="28" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5,4"/>
+          <line x1="56" y1="120" x2="395" y2="205" stroke="rgba(251,191,36,0.3)" stroke-width="1.5" stroke-dasharray="5,4"/>
+
+          <path d="M 122 120 A 66 66 0 0 0 120 103" fill="none" stroke="#fbbf24" stroke-width="2"/>
+          <text x="130" y="112" fill="#fbbf24" font-size="12" font-family="JetBrains Mono, Consolas, monospace">θ/2</text>
+
+          <line x1="355" y1="39" x2="355" y2="201" stroke="#38bdf8" stroke-width="2.4"/>
+          <polyline points="345,120 345,110 355,110" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="195" y="139" fill="#94a3b8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">邻边距离 z</text>
+
+          <circle cx="355" cy="39" r="4.5" fill="#fbbf24"/>
+          <text x="368" y="43" fill="#fbbf24" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">上边界 y = z·tan(θ/2) → y_ndc = +1</text>
+
+          <line x1="56" y1="120" x2="355" y2="74" stroke="#34d399" stroke-width="1.8"/>
+          <circle cx="355" cy="74" r="5" fill="#34d399"/>
+          <text x="368" y="78" fill="#34d399" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">任意点高度 y → y_ndc = k_y · y</text>
+
+          <circle cx="355" cy="120" r="4" fill="#94a3b8"/>
+          <text x="368" y="124" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">轴心 y = 0 → y_ndc = 0</text>
+
+          <circle cx="56" cy="120" r="4.5" fill="#e8eef8"/>
+          <text x="14" y="124" fill="#e8eef8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">O(0,0)</text>
+        </svg>
+
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>求深度 \(z\) 截面的上边界高度。</strong>在图中直角三角形内，邻边为 \(z\)、锐角为 \(\theta/2\)，由正切定义 \(\tan(\theta/2) = y_{\max} / z\)，直接得上边界高度 \(y_{\max} = z\tan(\theta/2)\)。</p>
+          </div>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>解出纵向映射 \(y_{\text{ndc}}\)。</strong>在深度固定为 \(z\) 的截面上，由条件 1 设一次函数 \(y_{\text{ndc}} = k_y y + b_y\)。代入轴心 \(0 \mapsto 0\) 得 \(b_y = 0\)；再代入条件 2 上边界 \(z\tan(\theta/2) \mapsto 1\)，解出 \(k_y = \frac{1}{z\tan(\theta/2)}\)：</p>
+            $$y_{\text{ndc}} = \frac{y}{z\tan(\theta/2)}.$$
+          </div>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>由正方形不变形解出横向映射 \(x_{\text{ndc}}\)。</strong>同理设 \(x_{\text{ndc}} = k_x x\)。取截面上步幅 \(\Delta x, \Delta y\)，代入定义 4.1 的视口公式求像素跨度：</p>
+            $$\Delta x_{\text{screen}} = \frac{W_{\text{px}}}{2}\,k_x\Delta x, \qquad \Delta y_{\text{screen}} = \frac{H_{\text{px}}}{2}\,k_y\Delta y.$$
+            <p>由条件 3，当 \(\Delta x = \Delta y &gt; 0\) 时 \(\Delta x_{\text{screen}} = \Delta y_{\text{screen}}\)，两边约去 \(\frac{1}{2}\Delta x\) 得 \(W_{\text{px}} k_x = H_{\text{px}} k_y\)，即 \(k_x = k_y / a\)：</p>
+            $$x_{\text{ndc}} = \frac{x}{a\cdot z\tan(\theta/2)}.$$
+          </div>
+
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 4</span><strong>引入常数简记 \(s_x, s_y\)。</strong>由于 \(\theta\) 和 \(a\) 在整帧中固定不变，记纵向缩放系数 \(s_y = \frac{1}{\tan(\theta/2)}\)、横向缩放系数 \(s_x = \frac{s_y}{a}\)，两式收束为：</p>
+            $$x_{\text{ndc}} = \frac{s_x\,x}{z}, \qquad y_{\text{ndc}} = \frac{s_y\,y}{z}.$$
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prob" id="depth">
+        <h2 class="math-box-title"><span class="tag">问题 4.4</span><span>在 \(W_{\text{clip}} = z\) 下，求解深度映射系数 \(A, B\)</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>填充透视矩阵的第 2、3 行，将近远平面深度 \([z_n, z_f]\) 映射到 \([0, 1]\)，供后续深度缓冲判断前后遮挡。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>由引理 4.2，透视矩阵第四行取 \((0,0,1,0)\) 输出 \(W_{\text{clip}} = z\)；设第三行只依赖深度 \(z\)（与 \(x,y\) 无关），即 \(Z_{\text{clip}} = A z + B\)。</li>
+          <li><span class="def-key">目标</span>求解常数 \(A, B\)，使透视除法后的 \(z_{\text{ndc}} = Z_{\text{clip}} / W_{\text{clip}}\) 满足近平面 \(z = z_n \mapsto 0\)、远平面 \(z = z_f \mapsto 1\)（\(0 &lt; z_n &lt; z_f\)）。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>列深度边界方程。</strong>透视除法后 \(z_{\text{ndc}} = \frac{Az+B}{z} = A + \frac{B}{z}\)，代入近、远平面边界：</p>
+            $$\begin{cases} A + \dfrac{B}{z_n} = 0 \\[6pt] A + \dfrac{B}{z_f} = 1 \end{cases}$$
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>消元求解。</strong>下式减上式消去 \(A\) 得 \(B\bigl(\frac{1}{z_f} - \frac{1}{z_n}\bigr) = 1\)，化简解出 \(B\) 并代回第一式 \(A = -B / z_n\)：</p>
+            $$B = -\frac{z_n z_f}{z_f - z_n}, \qquad A = \frac{z_f}{z_f - z_n}.$$
+            <p>可见 \(z_{\text{ndc}} = A + B/z\) 关于 \(1/z\) 线性、关于 \(z\) 非线性：靠近 \(z_n\) 处斜率极大（深度精度集中），靠近 \(z_f\) 处斜率平缓（远处数值拥挤）。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="stage" id="sec-depth-lab">
+        <div class="controls">
+          <div>
+            <p class="kicker">图示 · 非线性深度映射曲线</p>
+            <h2>为什么深度在近处密、远处挤？</h2>
+            <p>横轴为观察距离 \(z\)，纵轴为 \(z_{\text{ndc}} = A + B/z \in [0, 1]\)。调小下方视锥体参数中的近平面 \(z_n\)，前半段曲线会立刻变陡。</p>
+          </div>
+          <p id="depthOut" class="readout" aria-live="polite"></p>
+        </div>
+        <canvas id="depthCanvas" width="620" height="320" style="min-height:240px; aspect-ratio: 620 / 320;" aria-label="非线性深度映射曲线"></canvas>
+      </section>
+
+      <section class="math-box prob" id="matrix">
+        <h2 class="math-box-title"><span class="tag">问题 4.5</span><span>组装透视投影矩阵 \(P\) 与齐次裁剪不等式</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>透视除法之前，在齐次裁剪空间直接用线性不等式裁掉视锥体外的三角形，避免除零与脑后顶点翻转。</blockquote>
+        <p>综合引理 4.2、问题 4.3 与问题 4.4，观察空间齐次点 \((x, y, z, 1)^{\mathsf T}\) 到齐次裁剪坐标 \((X_{\text{clip}}, Y_{\text{clip}}, Z_{\text{clip}}, W_{\text{clip}})^{\mathsf T}\) 的透视矩阵为：</p>
+        $$P = \begin{pmatrix} s_x & 0 & 0 & 0 \\ 0 & s_y & 0 & 0 \\ 0 & 0 & \dfrac{z_f}{z_f - z_n} & -\dfrac{z_n z_f}{z_f - z_n} \\ 0 & 0 & 1 & 0 \end{pmatrix}, \qquad s_y = \frac{1}{\tan(\theta/2)},\quad s_x = \frac{s_y}{a}.$$
+        <p>且点位于视锥体内，当且仅当 \(W_{\text{clip}} &gt; 0\) 且满足线性裁剪不等式：</p>
+        $$-W_{\text{clip}} \le X_{\text{clip}} \le W_{\text{clip}}, \qquad -W_{\text{clip}} \le Y_{\text{clip}} \le W_{\text{clip}}, \qquad 0 \le Z_{\text{clip}} \le W_{\text{clip}}.$$
+        <div class="proof-box">
+          <span class="proof-label">验证</span>
+          <p>按第 2 章定义 2.1 直接展开右乘 \((x,y,z,1)^{\mathsf T}\)，得四行输出：\(X_{\text{clip}} = s_x x\)，\(Y_{\text{clip}} = s_y y\)，\(Z_{\text{clip}} = A z + B\)，\(W_{\text{clip}} = z\)。当 \(W_{\text{clip}} = z &gt; 0\) 时，不等式两边同除正数 \(W_{\text{clip}}\) 方向不变，恰好充要等价于 \((x_{\text{ndc}}, y_{\text{ndc}}, z_{\text{ndc}}) \in [-1,1]^2\times[0,1]\)（定义 4.1）。透视除法后仍须保留原始 \(W_{\text{clip}}\)，供后续属性透视校正插值使用。</p>
+        </div>
+      </section>
+
+      <section class="math-box note" id="clip-why">
+        <h2 class="math-box-title"><span class="tag">辨析 4.6</span><span>三空间形态对照，以及为什么必须在裁剪空间“停一下”？</span></h2>
+        <p>NDC 才是我们真正想要的规整目标盒，而齐次裁剪空间是为了把透视塞进 \(4\times 4\) 矩阵连乘而构造的中间跳板（引理 4.2）。先对比三个空间的真实几何形态：</p>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>所在空间</th>
+                <th>可视区域三维形态</th>
+                <th>近平面截面尺寸与依赖参数</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. 观察空间</strong> \((x, y, z)\)</td>
+                <td>长方形四棱台（张角随 \(\theta, a\) 变化）</td>
+                <td>半高 \(z_n\tan(\theta/2)\)，半宽 \(a z_n\tan(\theta/2)\)（依赖 \(z_n, \theta, a\)）</td>
+              </tr>
+              <tr>
+                <td><strong>2. 齐次裁剪空间</strong> \((X, Y, Z, W)\)</td>
+                <td><strong>\(45^\circ\) 对称正方形锥</strong>（\(X,Y=\pm W\)，并非立方体）</td>
+                <td>正方形 \([-z_n, z_n]\times[-z_n, z_n]\)（<strong>只依赖 \(z_n\)</strong>，与 \(\theta, a\) 无关）</td>
+              </tr>
+              <tr>
+                <td><strong>3. NDC 空间</strong> \((x_{\text{ndc}}, y_{\text{ndc}}, z_{\text{ndc}})\)</td>
+                <td><strong>固定尺寸长方体</strong> \([-1,1]^2\times[0,1]\)</td>
+                <td>固定 \(2\times 2\) 正方形 \([-1,1]\times[-1,1]\)（<strong>不依赖任何相机参数</strong>）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>既然只是中间跳板，<strong>为什么不能乘完矩阵立刻除以 \(W_{\text{clip}}\) 进 NDC，而必须在裁剪空间专门停一站？</strong>因为有两件事一旦除完 \(W_{\text{clip}}\) 就无法挽回：</p>
+        <ul class="def-list">
+          <li>
+            <span class="def-key">1. 防除零与负 \(W\) 翻转</span>
+            若一个三角形跨越相机平面（一端在眼前 \(W_{\text{clip}} = z &gt; 0\)，另一端延伸到脑后 \(W_{\text{clip}} = z &lt; 0\)），直接除以 \(W_{\text{clip}}\) 会在 \(W_{\text{clip}}=0\) 处除零崩溃；更致命的是，脑后顶点除以负数后 \(X_{\text{clip}}/W_{\text{clip}}\) 正负号彻底颠倒，会镜像闪现到屏幕正前方拉爆整个三角形。停在裁剪空间用线性不等式 \(0 \le Z_{\text{clip}} \le W_{\text{clip}}\)（问题 4.5）先切掉越界部分，剩下的顶点就全部满足 \(W_{\text{clip}} \ge z_n &gt; 0\)，再做除法绝对安全。
+          </li>
+          <li>
+            <span class="def-key">2. 留住原始 \(W\) 做透视校正</span>
+            从裁剪空间到 NDC 所做的运算只是透视除法 \((X_{\text{clip}}, Y_{\text{clip}}, Z_{\text{clip}}) / W_{\text{clip}}\)，但原始 \(W_{\text{clip}} = z\) 必须单独拷贝保留。因为屏幕像素上的均匀插值不等于三维空间里的均匀插值，后续光栅化插值 UV 纹理和颜色时，必须借助每个顶点的 \(1/W_{\text{clip}}\) 才能还原正确的透视比例。
+          </li>
+        </ul>
+      </section>
 
       <section class="stage" id="sec-lab">
         <div class="controls">
           <div>
-            <p class="kicker">先动手 · 参数控制</p>
-            <h2>3D 视锥体与空间变换</h2>
-            <p>左右拖拽右侧画布旋转视角，调节相机参数与测试点坐标，实时对比三个空间的形态。</p>
+            <p class="kicker">图示 · 观察空间、齐次裁剪锥与 NDC 盒</p>
+            <h2>调节视锥体参数，实时对比三个空间</h2>
+            <p>左右拖拽右侧画布旋转视角，调节相机参数与测试点坐标，对照辨析 4.6 中的三种空间形态。</p>
           </div>
 
           <div class="presets">
-            <button class="preset-btn" id="btnFovV" style="border-color: var(--cyan); color: var(--cyan);">垂直 FOV</button>
+            <button class="preset-btn active" id="btnFovV">垂直 FOV</button>
             <button class="preset-btn" id="btnFovH">水平 FOV</button>
           </div>
 
@@ -91,201 +307,17 @@
         <div class="stage-viewport">
           <div class="viewport-bar">
             <div class="presets">
-              <button class="preset-btn" id="btnSpaceView" style="border-color: var(--cyan); color: var(--cyan);">1. 观察空间</button>
+              <button class="preset-btn active" id="btnSpaceView">1. 观察空间</button>
               <button class="preset-btn" id="btnSpaceClip">2. 齐次裁剪 (±W锥)</button>
               <button class="preset-btn" id="btnSpaceNdc">3. NDC (固定盒)</button>
             </div>
             <div class="presets">
-              <button class="preset-btn" id="btnViewOrtho" style="border-color: var(--cyan); color: var(--cyan);">正交观察</button>
+              <button class="preset-btn active" id="btnViewOrtho">正交观察</button>
               <button class="preset-btn" id="btnViewPersp">透视观察</button>
             </div>
           </div>
-          <canvas id="projCanvas" width="620" height="480" aria-label="3D 透视视锥体实验"></canvas>
+          <canvas id="projCanvas" width="620" height="480" aria-label="3D 透视视锥体三空间对比图示"></canvas>
         </div>
-      </section>
-
-      <section class="math-box def" id="frustum">
-        <h2 class="math-box-title"><span class="tag">定义 4.1</span><span>视口、NDC 与观察空间视锥体</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>裁剪并完成透视除法后，将标准盒内的 NDC 坐标线性映射到帧缓冲连续像素边界 \([0, W_{\text{px}}]\times[0, H_{\text{px}}]\)。</blockquote>
-        <p>在开始推导前，先一次性固定以下三组几何量（全程一符一义）：</p>
-        <ul class="def-list">
-          <li>
-            <span class="def-key">1. 视口</span>
-            输出图像是像素宽 \(W_{\text{px}} &gt; 0\)、像素高 \(H_{\text{px}} &gt; 0\) 的矩形缓冲（正方形像素），记屏幕宽高比 \(a = W_{\text{px}} / H_{\text{px}}\)。原点在左下角，像素 \((i,j)\) 的中心位于 \((i+0.5,\,j+0.5)\)。
-          </li>
-          <li>
-            <span class="def-key">2. NDC 盒</span>
-            <strong>归一化设备坐标（NDC）</strong>是与分辨率无关的标准盒 \((x_{\text{ndc}}, y_{\text{ndc}}, z_{\text{ndc}}) \in [-1, 1]\times[-1, 1]\times[0, 1]\)，按均匀一次函数映射到连续视口边界 \([0, W_{\text{px}}]\times[0, H_{\text{px}}]\)：
-            $$x_{\text{screen}} = \frac{x_{\text{ndc}} + 1}{2}\,W_{\text{px}}, \qquad y_{\text{screen}} = \frac{y_{\text{ndc}} + 1}{2}\,H_{\text{px}}.$$
-          </li>
-          <li>
-            <span class="def-key">3. 视锥体</span>
-            观察空间中，相机在原点 \(O(0,0,0)\) 朝向 \(+Z\)，近平面为 \(z = z_n\)，远平面为 \(z = z_f\)（\(0 &lt; z_n &lt; z_f\)）。上下边界面关于 \(+Z\) 对称，总张角为<strong>垂直视野角</strong> \(\theta \in (0, \pi)\)，故上下半角均为 \(\theta/2\)。
-          </li>
-        </ul>
-      </section>
-
-      <section class="math-box prop" id="xy-solve">
-        <h2 class="math-box-title"><span class="tag">问题 4.2</span><span>由视锥体与无畸变条件，求解 \(x_{\text{ndc}}, y_{\text{ndc}}\)</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>根据垂直视野角与屏幕宽高比算出横纵缩放系数 \(s_x, s_y\)，填充透视投影矩阵的第 0、1 行。</blockquote>
-        <p><strong>已知</strong>观察空间前方任意一点 \(P(x, y, z)\)（\(z &gt; 0\)），要求投影到 NDC 满足三条几何约束，<strong>求 \(x_{\text{ndc}}, y_{\text{ndc}}\) 的表达式</strong>：</p>
-        <ul class="cond-list">
-          <li><span class="def-key">条件 1</span>在固定深度 \(z\) 的垂直截面上，\((x, y)\) 均匀线性映射到 \((x_{\text{ndc}}, y_{\text{ndc}})\)，且轴心 \((0, 0, z)\) 映射到 \((0, 0)\)。</li>
-          <li><span class="def-key">条件 2</span>该截面上的视锥体上下边界，恰好映射到 \(y_{\text{ndc}} = \pm 1\)。</li>
-          <li><span class="def-key">条件 3</span>该截面上等长的横纵步幅（\(\Delta x = \Delta y\)），落到屏幕上像素跨度也相等（\(\Delta x_{\text{screen}} = \Delta y_{\text{screen}}\)，保证正方形不变形）。</li>
-        </ul>
-
-        <svg class="diagram-svg" viewBox="0 0 640 220" role="img" aria-label="深度 z 截面上的半高与点高度示意图">
-          <!-- Z 轴 -->
-          <line x1="48" y1="120" x2="430" y2="120" stroke="rgba(148,163,184,0.45)" stroke-width="1.5"/>
-          <polygon points="430,120 421,115 421,125" fill="rgba(148,163,184,0.6)"/>
-          <text x="406" y="140" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">+Z</text>
-
-          <!-- 上下边界射线 -->
-          <line x1="56" y1="120" x2="395" y2="28" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5,4"/>
-          <line x1="56" y1="120" x2="395" y2="205" stroke="rgba(251,191,36,0.3)" stroke-width="1.5" stroke-dasharray="5,4"/>
-
-          <!-- 半角弧 theta/2 -->
-          <path d="M 122 120 A 66 66 0 0 0 120 103" fill="none" stroke="#fbbf24" stroke-width="2"/>
-          <text x="130" y="112" fill="#fbbf24" font-size="12" font-family="JetBrains Mono, Consolas, monospace">θ/2</text>
-
-          <!-- 深度 z 截面竖线 (左移至 x=355，留足右侧文字空间) -->
-          <line x1="355" y1="39" x2="355" y2="201" stroke="#38bdf8" stroke-width="2.4"/>
-          <polyline points="345,120 345,110 355,110" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
-          <text x="195" y="139" fill="#94a3b8" font-size="12" font-family="JetBrains Mono, Consolas, monospace">邻边距离 z</text>
-
-          <!-- 上边界点 -->
-          <circle cx="355" cy="39" r="4.5" fill="#fbbf24"/>
-          <text x="368" y="43" fill="#fbbf24" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">上边界 y = z·tan(θ/2) → y_ndc = +1</text>
-
-          <!-- 任意点 P(y, z) -->
-          <line x1="56" y1="120" x2="355" y2="74" stroke="#34d399" stroke-width="1.8"/>
-          <circle cx="355" cy="74" r="5" fill="#34d399"/>
-          <text x="368" y="78" fill="#34d399" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">任意点高度 y → y_ndc = k_y · y</text>
-
-          <!-- 轴心点 -->
-          <circle cx="355" cy="120" r="4" fill="#94a3b8"/>
-          <text x="368" y="124" fill="#94a3b8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">轴心 y = 0 → y_ndc = 0</text>
-
-          <!-- 原点 O -->
-          <circle cx="56" cy="120" r="4.5" fill="#e8eef8"/>
-          <text x="14" y="124" fill="#e8eef8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">O(0,0)</text>
-        </svg>
-
-        <div class="proof-box">
-          <span class="proof-label">求解</span>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>求深度 \(z\) 截面的上边界高度。</strong>在图中直角三角形内，邻边为 \(z\)、锐角为 \(\theta/2\)，由正切定义 \(\tan(\theta/2) = y_{\max} / z\)，直接得上边界高度 \(y_{\max} = z\tan(\theta/2)\)。</p>
-          </div>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>解出纵向映射 \(y_{\text{ndc}}\)。</strong>在深度固定为 \(z\) 的截面上，由条件 1 设一次函数 \(y_{\text{ndc}} = k_y y + b_y\)。代入轴心 \(0 \mapsto 0\) 得 \(b_y = 0\)；再代入条件 2 上边界 \(z\tan(\theta/2) \mapsto 1\)，得 \(k_y \cdot z\tan(\theta/2) = 1\)，解出 \(k_y = \frac{1}{z\tan(\theta/2)}\)：</p>
-            $$y_{\text{ndc}} = \frac{y}{z\tan(\theta/2)}.$$
-          </div>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 3</span><strong>由正方形不变形解出横向映射 \(x_{\text{ndc}}\)。</strong>同理设 \(x_{\text{ndc}} = k_x x\)。取截面上步幅 \(\Delta x, \Delta y\)，代入定义 4.1 的视口公式求像素跨度：</p>
-            $$\Delta x_{\text{screen}} = \frac{W_{\text{px}}}{2}\,k_x\Delta x, \qquad \Delta y_{\text{screen}} = \frac{H_{\text{px}}}{2}\,k_y\Delta y.$$
-            <p>由条件 3，当 \(\Delta x = \Delta y &gt; 0\) 时 \(\Delta x_{\text{screen}} = \Delta y_{\text{screen}}\)，两边约去 \(\frac{1}{2}\Delta x\) 得 \(W_{\text{px}} k_x = H_{\text{px}} k_y\)，即 \(k_x = k_y / a\)：</p>
-            $$x_{\text{ndc}} = \frac{x}{a\cdot z\tan(\theta/2)}.$$
-          </div>
-
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 4</span><strong>引入常数简记 \(s_x, s_y\)。</strong>由于 \(\theta\) 和 \(a\) 在整帧中固定不变，记纵向缩放系数 \(s_y = \frac{1}{\tan(\theta/2)}\)、横向缩放系数 \(s_x = \frac{s_y}{a}\)，两式收束为：</p>
-            $$x_{\text{ndc}} = \frac{s_x\,x}{z}, \qquad y_{\text{ndc}} = \frac{s_y\,y}{z}.$$
-          </div>
-        </div>
-      </section>
-
-      <section class="math-box prop" id="depth">
-        <h2 class="math-box-title"><span class="tag">问题 4.3</span><span>为什么单行矩阵除不了 \(z\)？借助 \(W_{\text{clip}} = z\) 求解深度系数</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>填充透视矩阵的第 2、3 行，将近远平面深度 \([z_n, z_f]\) 映射到 \([0, 1]\)，供后续深度缓冲判断前后遮挡。</blockquote>
-        <p><strong>已知与目标</strong>：我们希望用同一个与顶点无关的 \(4\times 4\) 常数矩阵完成投影，并使近平面 \(z = z_n \mapsto z_{\text{ndc}} = 0\)、远平面 \(z = z_f \mapsto z_{\text{ndc}} = 1\)（\(0 &lt; z_n &lt; z_f\)）。<strong>证明单行线性组合无法直接输出 \(s_x x / z\)，并在 \(W_{\text{clip}} = z\) 下求解 \(Z_{\text{clip}} = Az + B\) 的常数 \(A, B\)。</strong></p>
-        <div class="proof-box">
-          <span class="proof-label">求解</span>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 1</span><strong>证明固定矩阵无法直接除以变量 \(z\)。</strong>设常数矩阵第一行为 \((m_{00}, m_{01}, m_{02}, m_{03})\)，它乘输入点 \((x,y,z,1)^{\mathsf T}\) 只能给出一次线性式 \(m_{00}x + m_{01}y + m_{02}z + m_{03}\)。若令其恒等于分式 \(s_x x / z\)，则必有 \(m_{00} = s_x / z\)——矩阵系数随每个顶点的深度 \(z\) 改变，矛盾。故只能拆为两步：前三行算分子 \(X_{\text{clip}} = s_x x,\; Y_{\text{clip}} = s_y y,\; Z_{\text{clip}} = Az + B\)，第四行用 \((0,0,1,0)\) 把分母抄入 \(W_{\text{clip}} = z\)，出矩阵后再做透视除法。</p>
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>列深度边界方程。</strong>透视除法后 \(z_{\text{ndc}} = Z_{\text{clip}} / W_{\text{clip}} = A + B/z\)，代入近、远平面边界：</p>
-            $$\begin{cases} A + \dfrac{B}{z_n} = 0 \\[6pt] A + \dfrac{B}{z_f} = 1 \end{cases}$$
-          </div>
-          <div class="proof-step">
-            <p><span class="step-badge">STEP 3</span><strong>消元求解。</strong>下式减上式消去 \(A\)，再代回第一式得 \(A = -B / z_n\)：</p>
-            $$B = -\frac{z_n z_f}{z_f - z_n}, \qquad A = \frac{z_f}{z_f - z_n}.$$
-            <p>可见 \(z_{\text{ndc}} = A + B/z\) 关于 \(1/z\) 线性、关于 \(z\) 非线性：靠近 \(z_n\) 处斜率极大（精度集中），靠近 \(z_f\) 处斜率平缓（远处数值拥挤）。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="stage">
-        <div class="controls">
-          <div>
-            <p class="kicker">深度曲线实验</p>
-            <h2>为什么深度在近处密、远处挤？</h2>
-            <p>横轴为观察距离 \(z\)，纵轴为 \(z_{\text{ndc}} = A + B/z \in [0, 1]\)。把近平面 \(z_n\) 调小，前半段曲线会立刻变陡。</p>
-          </div>
-          <p id="depthOut" class="readout" aria-live="polite"></p>
-        </div>
-        <canvas id="depthCanvas" width="620" height="320" style="min-height:240px; aspect-ratio: 620 / 320;" aria-label="非线性深度映射曲线"></canvas>
-      </section>
-
-      <section class="math-box prop" id="matrix">
-        <h2 class="math-box-title"><span class="tag">命题 4.4</span><span>透视投影矩阵与齐次裁剪不等式</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>透视除法之前，在齐次裁剪空间直接用线性不等式裁掉视锥体外的三角形，避免除零与脑后顶点翻转。</blockquote>
-        <p>综合问题 4.2 与 4.3，观察空间齐次点 \((x, y, z, 1)^{\mathsf T}\) 到齐次裁剪坐标 \((X_{\text{clip}}, Y_{\text{clip}}, Z_{\text{clip}}, W_{\text{clip}})^{\mathsf T}\) 的透视矩阵为：</p>
-        $$P = \begin{pmatrix} s_x & 0 & 0 & 0 \\ 0 & s_y & 0 & 0 \\ 0 & 0 & \dfrac{z_f}{z_f - z_n} & -\dfrac{z_n z_f}{z_f - z_n} \\ 0 & 0 & 1 & 0 \end{pmatrix}, \qquad s_y = \frac{1}{\tan(\theta/2)},\quad s_x = \frac{s_y}{a}.$$
-        <p>且点位于视锥体内，当且仅当 \(W_{\text{clip}} &gt; 0\) 且满足线性裁剪不等式：</p>
-        $$-W_{\text{clip}} \le X_{\text{clip}} \le W_{\text{clip}}, \qquad -W_{\text{clip}} \le Y_{\text{clip}} \le W_{\text{clip}}, \qquad 0 \le Z_{\text{clip}} \le W_{\text{clip}}.$$
-        <div class="proof-box">
-          <span class="proof-label">证明</span>
-          <p>直接展开右乘验证四行输出：\(X_{\text{clip}} = s_x x\)，\(Y_{\text{clip}} = s_y y\)，\(Z_{\text{clip}} = A z + B\)，\(W_{\text{clip}} = z\)。当 \(W_{\text{clip}} = z &gt; 0\) 时，不等式两边同除正数 \(W_{\text{clip}}\) 方向不变，恰好等价于 \((x_{\text{ndc}}, y_{\text{ndc}}, z_{\text{ndc}}) \in [-1,1]^2\times[0,1]\)。透视除法后仍须保留原始 \(W_{\text{clip}}\)，供后续属性透视校正插值使用。</p>
-        </div>
-      </section>
-
-      <section class="math-box note" id="clip-why">
-        <h2 class="math-box-title"><span class="tag">辨析 4.5</span><span>三空间形态对照，以及为什么必须在裁剪空间“停一下”？</span></h2>
-        <p>NDC 才是我们真正想要的规整目标盒，而齐次裁剪空间是为了把透视塞进 \(4\times 4\) 矩阵连乘而构造的中间跳板。先对比三个空间的真实几何形态：</p>
-        <div class="data-table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>所在空间</th>
-                <th>可视区域三维形态</th>
-                <th>近平面截面尺寸与依赖参数</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>1. 观察空间</strong> \((x, y, z)\)</td>
-                <td>长方形四棱台（张角随 \(\theta, a\) 变化）</td>
-                <td>半高 \(z_n\tan(\theta/2)\)，半宽 \(a z_n\tan(\theta/2)\)（依赖 \(z_n, \theta, a\)）</td>
-              </tr>
-              <tr>
-                <td><strong>2. 齐次裁剪空间</strong> \((X, Y, Z, W)\)</td>
-                <td><strong>\(45^\circ\) 对称正方形锥</strong>（\(X,Y=\pm W\)，并非立方体）</td>
-                <td>正方形 \([-z_n, z_n]\times[-z_n, z_n]\)（<strong>只依赖 \(z_n\)</strong>，与 \(\theta, a\) 无关）</td>
-              </tr>
-              <tr>
-                <td><strong>3. NDC 空间</strong> \((x_{\text{ndc}}, y_{\text{ndc}}, z_{\text{ndc}})\)</td>
-                <td><strong>固定尺寸长方体</strong> \([-1,1]^2\times[0,1]\)</td>
-                <td>固定 \(2\times 2\) 正方形 \([-1,1]\times[-1,1]\)（<strong>不依赖任何相机参数</strong>）</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p>既然只是中间跳板，<strong>为什么不能乘完矩阵立刻除以 \(W_{\text{clip}}\) 进 NDC，而必须在裁剪空间专门停一站？</strong>因为有两件事一旦除完 \(W_{\text{clip}}\) 就无法挽回：</p>
-        <ul class="def-list">
-          <li>
-            <span class="def-key">1. 防除零与负 \(W\) 翻转</span>
-            若一个三角形跨越相机平面（一端在眼前 \(W_{\text{clip}} = z &gt; 0\)，另一端延伸到脑后 \(W_{\text{clip}} = z &lt; 0\)），直接除以 \(W_{\text{clip}}\) 会在 \(W_{\text{clip}}=0\) 处除零崩溃；更致命的是，脑后顶点除以负数后 \(X_{\text{clip}}/W_{\text{clip}}\) 正负号彻底颠倒，会镜像闪现到屏幕正前方拉爆整个三角形。停在裁剪空间用线性不等式 \(0 \le Z_{\text{clip}} \le W_{\text{clip}}\) 先切掉越界部分，剩下的顶点就全部满足 \(W_{\text{clip}} \ge z_n &gt; 0\)，再做除法绝对安全。
-          </li>
-          <li>
-            <span class="def-key">2. 留住原始 \(W\) 做透视校正</span>
-            从裁剪空间到 NDC 所做的运算只是透视除法 \((X_{\text{clip}}, Y_{\text{clip}}, Z_{\text{clip}}) / W_{\text{clip}}\)，但原始 \(W_{\text{clip}} = z\) 必须单独拷贝保留。因为屏幕像素上的均匀插值不等于三维空间里的均匀插值，后续光栅化插值 UV 纹理和颜色时，必须借助每个顶点的 \(1/W_{\text{clip}}\) 才能还原正确的透视比例。
-          </li>
-        </ul>
       </section>
 
       <nav class="chapter-pager" aria-label="章节翻页">
@@ -303,8 +335,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js"></script>
-  <script defer src="js/projection.js"></script>
+  <script defer src="js/canvas-kit.js?v=4"></script>
+  <script defer src="js/projection.js?v=2"></script>
   <script>
     renderMathInElement(document.body, {
       delimiters: [
