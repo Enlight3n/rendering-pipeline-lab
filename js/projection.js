@@ -35,7 +35,7 @@
   let dragging = false;
   let lastPt = null;
 
-  function project3D(p, w, h, centerZ) {
+  function rotate3D(p, centerZ) {
     const dx = p.x;
     const dy = p.y;
     const dz = p.z - centerZ;
@@ -47,12 +47,59 @@
     const cx = Math.cos(rotX), sx = Math.sin(rotX);
     const y2 = dy * cx - z1 * sx;
     const z2 = dy * sx + z1 * cx;
+    return { x: x1, y: y2, z: z2 };
+  }
 
-    const dist = 10.2;
-    const f = isOrtho
-      ? Math.min(w, h) * 0.115
-      : (Math.min(w, h) * 1.15) / Math.max(1.5, dist + z2);
-    return { x: w * 0.5 + x1 * f, y: h * 0.52 - y2 * f };
+  function makeProjector(w, h, centerZ, fitPoints) {
+    const dist = 10.6;
+    const padX = 34;
+    const padTop = 44;
+    const padBot = 28;
+    const availW = Math.max(120, (w - padX * 2) * 0.5);
+    const availH = Math.max(120, (h - padTop - padBot) * 0.5);
+    const baseScale = isOrtho ? Math.min(w, h) * 0.115 : Math.min(w, h) * 1.12;
+
+    let scaleMult = 1;
+    if (fitPoints && fitPoints.length) {
+      for (const p of fitPoints) {
+        const r = rotate3D(p, centerZ);
+        const denom = isOrtho ? 1 : Math.max(1.8, dist + r.z);
+        const px = Math.abs(r.x * baseScale / denom);
+        const py = Math.abs(r.y * baseScale / denom);
+        if (px > 1) scaleMult = Math.min(scaleMult, availW / px);
+        if (py > 1) scaleMult = Math.min(scaleMult, availH / py);
+      }
+      scaleMult = Math.max(0.32, Math.min(1, scaleMult));
+    }
+
+    const cyScreen = padTop + availH;
+    return (p) => {
+      const r = rotate3D(p, centerZ);
+      const f = isOrtho
+        ? baseScale * scaleMult
+        : (baseScale * scaleMult) / Math.max(1.8, dist + r.z);
+      return { x: w * 0.5 + r.x * f, y: cyScreen - r.y * f };
+    };
+  }
+
+  function drawLabelPill(ctx, text, x, y, color, bgColor, align = 'left') {
+    ctx.save();
+    ctx.font = '600 11.5px "JetBrains Mono", Consolas, monospace';
+    const tw = ctx.measureText(text).width;
+    const padX = 5;
+    const h = 18;
+    const rx = align === 'center' ? x - tw * 0.5 - padX : align === 'right' ? x - tw - padX : x - padX;
+    const ry = y - 12.5;
+    ctx.fillStyle = bgColor;
+    ctx.globalAlpha = 0.88;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(rx, ry, tw + padX * 2, h, 4) : ctx.rect(rx, ry, tw + padX * 2, h);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(text, x, y);
+    ctx.restore();
   }
 
   function drawQuad(ctx, pts, stroke, fill, lineWidth = 2) {
@@ -116,8 +163,8 @@
     ctx.save();
     ctx.strokeStyle = t.cyan;
     if (!t.isLight) {
-      ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.25)';
+      ctx.shadowBlur = 4;
     }
     ctx.lineWidth = 2.6;
     ctx.beginPath();
@@ -184,25 +231,6 @@
     const fx = 1 / tanHalfH;
     const fovV = (Math.atan(tanHalfV) * 360) / Math.PI;
     const fovH = (Math.atan(tanHalfH) * 360) / Math.PI;
-    const centerZ = 4.0;
-    const proj = (p) => project3D(p, width, height, centerZ);
-
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = t.bg;
-    ctx.fillRect(0, 0, width, height);
-
-    // 3D 参考地面网格
-    ctx.strokeStyle = t.grid;
-    ctx.lineWidth = 1;
-    for (let i = -4; i <= 4; i += 1) {
-      const a1 = proj({ x: i, y: -2.4, z: 0 }), a2 = proj({ x: i, y: -2.4, z: 10 });
-      ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.stroke();
-    }
-    for (let z = 0; z <= 10; z += 2) {
-      const b1 = proj({ x: -4, y: -2.4, z }), b2 = proj({ x: 4, y: -2.4, z });
-      ctx.beginPath(); ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
-    }
-
     const nh = near * tanHalfV, nw = near * tanHalfH;
     const fh = far * tanHalfV, fw = far * tanHalfH;
 
@@ -219,6 +247,44 @@
     const inside = wClip > 0 && Math.abs(xClip) <= wClip && Math.abs(yClip) <= wClip && zClip >= 0 && zClip <= wClip;
     const ptCol = inside ? t.emerald : t.coral;
 
+    const centerZ = spaceMode === 'view' ? far * 0.5 : 4.0;
+    const viewFitPts = [
+      { x: 0, y: 0, z: 0 },
+      { x: -fw, y: fh, z: far }, { x: fw, y: fh, z: far },
+      { x: fw, y: -fh, z: far }, { x: -fw, y: -fh, z: far }
+    ];
+    const cScale = 0.42;
+    const clipFitPts = [
+      { x: 0, y: 0, z: 1.8 },
+      { x: -far * cScale, y: far * cScale, z: far * cScale + 1.8 },
+      { x: far * cScale, y: far * cScale, z: far * cScale + 1.8 },
+      { x: far * cScale, y: -far * cScale, z: far * cScale + 1.8 },
+      { x: -far * cScale, y: -far * cScale, z: far * cScale + 1.8 }
+    ];
+    const bScale = 1.65;
+    const ndcFitPts = [
+      { x: -bScale, y: bScale, z: 2.4 }, { x: bScale, y: -bScale, z: 5.6 }
+    ];
+    const fitPts = spaceMode === 'view' ? viewFitPts : spaceMode === 'clip' ? clipFitPts : ndcFitPts;
+    const proj = makeProjector(width, height, centerZ, fitPts);
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = t.bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // 3D 参考地面网格
+    ctx.strokeStyle = t.grid;
+    ctx.lineWidth = 1;
+    const gridY = spaceMode === 'view' ? -Math.max(2.2, fh + 0.4) : -2.4;
+    for (let i = -4; i <= 4; i += 1) {
+      const a1 = proj({ x: i, y: gridY, z: 0 }), a2 = proj({ x: i, y: gridY, z: Math.max(8, far + 1) });
+      ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.stroke();
+    }
+    for (let z = 0; z <= Math.max(8, far + 1); z += 2) {
+      const b1 = proj({ x: -4, y: gridY, z }), b2 = proj({ x: 4, y: gridY, z });
+      ctx.beginPath(); ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+    }
+
     let nCorners, fCorners, eye, drawPt, modeHint;
     if (spaceMode === 'view') {
       nCorners = [
@@ -234,8 +300,7 @@
       modeHint = '观察空间 (x,y,z)：外框随 FOV 与 Aspect 变形（长方形截面）';
     } else if (spaceMode === 'clip') {
       // 齐次裁剪空间 (X, Y, W)：边界固定为 X=±W, Y=±W (45° 正方形截面锥)
-      const cScale = 0.42;
-      const projClip = (p) => project3D({ x: p.x * cScale, y: p.y * cScale, z: p.z * cScale + 1.8 }, width, height, centerZ);
+      const projClip = (p) => proj({ x: p.x * cScale, y: p.y * cScale, z: p.z * cScale + 1.8 });
       nCorners = [
         { x: -near, y: near, z: near }, { x: near, y: near, z: near },
         { x: near, y: -near, z: near }, { x: -near, y: -near, z: near }
@@ -249,8 +314,7 @@
       modeHint = '齐次裁剪 (X,Y,W)：外框恒为45°正方形(X=±W,Y=±W)，调FOV/Aspect只动点';
     } else {
       // NDC 空间：固定长方体 [-1,1] × [-1,1] × [0,1]
-      const bScale = 1.65;
-      const projNdc = (p) => project3D({ x: p.x * bScale, y: p.y * bScale, z: p.z * 3.2 + 2.4 }, width, height, centerZ);
+      const projNdc = (p) => proj({ x: p.x * bScale, y: p.y * bScale, z: p.z * 3.2 + 2.4 });
       nCorners = [
         { x: -1, y: 1, z: 0 }, { x: 1, y: 1, z: 0 },
         { x: 1, y: -1, z: 0 }, { x: -1, y: -1, z: 0 }
@@ -282,6 +346,8 @@
     drawQuad(ctx, fCorners, t.coral, 'rgba(225, 29, 72, 0.08)', 2.2);
     drawQuad(ctx, nCorners, t.cyan, 'rgba(2, 132, 199, 0.12)', 2.4);
 
+    let frustumDirX = -1;
+    let frustumDirY = 0;
     if (spaceMode === 'view') {
       const pA = fovAxis === 'vertical' ? proj({ x: 0, y: nh, z: near }) : proj({ x: -nw, y: 0, z: near });
       const pB = fovAxis === 'vertical' ? proj({ x: 0, y: -nh, z: near }) : proj({ x: nw, y: 0, z: near });
@@ -299,18 +365,17 @@
       while (dAng > Math.PI) dAng -= Math.PI * 2;
       while (dAng < -Math.PI) dAng += Math.PI * 2;
       ctx.beginPath();
-      ctx.arc(eye.x, eye.y, 28, angA, angA + dAng, dAng < 0);
+      ctx.arc(eye.x, eye.y, 26, angA, angA + dAng, dAng < 0);
       ctx.stroke();
 
       const midAng = angA + dAng * 0.5;
-      ctx.fillStyle = t.amber;
-      ctx.font = '600 12px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(
-        `${fovAxis === 'vertical' ? 'FOV_v' : 'FOV_h'} ${fov}°`,
-        eye.x + Math.cos(midAng) * 34,
-        eye.y + Math.sin(midAng) * 34 + 4
-      );
+      frustumDirX = Math.cos(midAng);
+      frustumDirY = Math.sin(midAng);
+      const fovLabel = `${fovAxis === 'vertical' ? 'FOV_v' : 'FOV_h'} ${fov}°`;
+      const lx = Math.max(58, Math.min(width - 58, eye.x + frustumDirX * 52));
+      const ly = Math.max(48, Math.min(height - 14, eye.y + frustumDirY * 52 + 4));
       ctx.restore();
+      drawLabelPill(ctx, fovLabel, lx, ly, t.amber, t.bg, 'center');
     }
 
     if (eye) {
@@ -318,8 +383,12 @@
       ctx.beginPath();
       ctx.arc(eye.x, eye.y, 4.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(spaceMode === 'view' ? 'Eye' : 'Origin', eye.x - 24, eye.y - 8);
+      const eyeLabel = spaceMode === 'view' ? 'Eye' : 'Origin';
+      // 始终将 Eye 标签放到视锥开口的反方向，杜绝与 FOV 弧标重叠
+      const ex = Math.max(26, Math.min(width - 36, eye.x - frustumDirX * 16));
+      const ey = Math.max(44, Math.min(height - 12, eye.y - frustumDirY * 14 - 8));
+      const align = frustumDirX < 0 ? 'left' : 'right';
+      drawLabelPill(ctx, eyeLabel, ex, ey, t.ink, t.bg, align);
     }
 
     if (spaceMode === 'view' && pt.z > 0.05) {
@@ -337,7 +406,7 @@
     ctx.fillStyle = ptCol;
     if (!t.isLight) {
       ctx.shadowColor = ptCol;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 4;
     }
     ctx.beginPath();
     ctx.arc(drawPt.x, drawPt.y, 6, 0, Math.PI * 2);
@@ -362,6 +431,9 @@
 
   canvas.style.cursor = 'grab';
   canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    window.getSelection?.()?.removeAllRanges();
+    document.body.classList.add('canvas-dragging');
     dragging = true;
     lastPt = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
@@ -373,7 +445,11 @@
     lastPt = { x: e.clientX, y: e.clientY };
     render();
   });
-  const endDrag = () => { dragging = false; canvas.style.cursor = 'grab'; };
+  const endDrag = () => {
+    dragging = false;
+    document.body.classList.remove('canvas-dragging');
+    canvas.style.cursor = 'grab';
+  };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 

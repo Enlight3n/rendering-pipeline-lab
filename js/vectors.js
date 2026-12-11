@@ -264,6 +264,9 @@
 
     handCanvas.style.cursor = 'grab';
     handCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      window.getSelection?.()?.removeAllRanges();
+      document.body.classList.add('canvas-dragging');
       draggingHand = true;
       lastPt = { x: e.clientX, y: e.clientY };
       handCanvas.setPointerCapture(e.pointerId);
@@ -277,6 +280,7 @@
     });
     const endHand = () => {
       draggingHand = false;
+      document.body.classList.remove('canvas-dragging');
       handCanvas.style.cursor = 'grab';
     };
     handCanvas.addEventListener('pointerup', endHand);

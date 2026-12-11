@@ -6,7 +6,7 @@
   <title>矩阵与线性变换 · Rendering Pipeline Lab</title>
   <meta name="description" content="从零公理化推导一般矩阵乘法、转置反转律、正交矩阵转置求逆、分块矩阵乘法、二维行列式与法线逆转置矩阵。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
-  <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
+  <script>(function(){var t=localStorage.getItem('render-lab-theme');document.documentElement.dataset.theme=(t==='dark'||t==='light')?t:'light';})();</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="css/site.css?v=2">
 </head>
@@ -48,6 +48,7 @@
           <ul class="toc-sub">
             <li><a href="#homogeneous">2.8 齐次坐标与平移</a></li>
             <li><a href="#normal-matrix">2.9 求解法线变换矩阵</a></li>
+            <li><a href="#normal-matrix-explicit">2.10 显式求解 3×3 法线矩阵</a></li>
           </ul>
         </li>
       </ul>
@@ -118,12 +119,13 @@
       <h2 class="statement" id="part-lemma"><span class="label">PART 2</span>引理与证明</h2>
 
       <section class="math-box prop" id="lemma-transpose">
-        <h2 class="math-box-title"><span class="tag">引理 2.4</span><span>点积转置恒等式与乘积转置反转律</span></h2>
-        <blockquote class="box-usage"><strong>服务于 →</strong> 引理 2.5（正交矩阵保度量）、问题 2.9（将法线垂直条件改写为矩阵方程并求解 \(G\)）。</blockquote>
+        <h2 class="math-box-title"><span class="tag">引理 2.4</span><span>点积转置恒等式、乘积反转律与转置求逆交换</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 引理 2.5（正交矩阵保度量）、问题 2.9（将法线垂直条件改写为矩阵方程并求解 \(G\)）、问题 2.10（用 \((M_3^{\mathsf T})^{-1} = (M_3^{-1})^{\mathsf T}\) 直接导出显式法线矩阵）。</blockquote>
         <p>将 \(1\times 1\) 矩阵等同于标量实数，则：</p>
         <ul class="def-list">
           <li><span class="def-key">点积转置</span>对任意同维列向量 \(u,v\in\mathbb{R}^{n}\)，恒有 \(u\cdot v = u^{\mathsf T}v\)。</li>
           <li><span class="def-key">反转律</span>对任意可乘矩阵 \(A\)（\(m\times k\)）与 \(B\)（\(k\times n\)），恒有 \((AB)^{\mathsf T} = B^{\mathsf T}A^{\mathsf T}\)；特别地，当 \(B=v\) 为列向量时 \((Av)^{\mathsf T} = v^{\mathsf T}A^{\mathsf T}\)。</li>
+          <li><span class="def-key">转置与求逆交换</span>若方阵 \(M\) 可逆，则 \(M^{\mathsf T}\) 也可逆，且 \((M^{\mathsf T})^{-1} = (M^{-1})^{\mathsf T}\)（转置的逆等于逆的转置）。</li>
         </ul>
         <div class="proof-box">
           <span class="proof-label">证明</span>
@@ -134,6 +136,11 @@
             <p><span class="step-badge">STEP 2</span><strong>验证乘积转置反转律。</strong>按定义 2.1 对比两端第 \((i,j)\) 个元素（\(1\le i\le n,\; 1\le j\le m\)）：</p>
             $$\bigl((AB)^{\mathsf T}\bigr)_{ij} = (AB)_{ji} = \sum_{r=1}^{k} a_{jr}\,b_{ri} = \sum_{r=1}^{k} (B^{\mathsf T})_{ir}\,(A^{\mathsf T})_{rj} = (B^{\mathsf T}A^{\mathsf T})_{ij}.$$
             <p>两端尺寸均为 \(n\times m\) 且逐元相等，故 \((AB)^{\mathsf T} = B^{\mathsf T}A^{\mathsf T}\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>验证转置与求逆交换。</strong>因 \(M\) 可逆，按定义 2.1 有 \(MM^{-1} = M^{-1}M = I\)。两边同时取转置，应用 STEP 2 反转律并注意 \(I^{\mathsf T} = I\)：</p>
+            $$(M^{-1})^{\mathsf T} M^{\mathsf T} = (MM^{-1})^{\mathsf T} = I, \qquad M^{\mathsf T}(M^{-1})^{\mathsf T} = (M^{-1}M)^{\mathsf T} = I.$$
+            <p>对照定义 2.1 知 \((M^{-1})^{\mathsf T}\) 与 \(M^{\mathsf T}\) 左右互逆；由性质 2.2 的逆矩阵唯一性，立得 \(M^{\mathsf T}\) 可逆且 \((M^{\mathsf T})^{-1} = (M^{-1})^{\mathsf T}\)。</p>
           </div>
         </div>
       </section>
@@ -209,7 +216,7 @@
 
       <section class="math-box prob" id="normal-matrix">
         <h2 class="math-box-title"><span class="tag">问题 2.9</span><span>非等比缩放与切变下，求解法线变换矩阵 \(G\)</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>模型发生非等比缩放或切变后，直接改用法线矩阵 \(G\) 将顶点法线变换到世界空间并保持与表面垂直，防止后续光照方向算歪。</blockquote>
+        <blockquote class="box-usage"><strong>何时用到：</strong>模型发生非等比缩放或切变后，仅对模型变换的左上角 \(3\times 3\) 子矩阵求法线矩阵 \(G\)，将顶点法线变换到世界空间并保持与表面垂直，防止后续光照方向算歪（法线不乘入视图与透视投影矩阵，因为世界空间光照直接与世界法线计算夹角，且透视投影及后续透视除法不再保持垂直关系）。</blockquote>
         <ul class="cond-list">
           <li><span class="def-key">已知</span>模型变换矩阵的左上角 \(3\times 3\) 可逆子矩阵为 \(M_3\)。表面任意两点之差构成切向量 \(t = p_2 - p_1\)，原表面法线 \(n\) 与所有切向量垂直（\(n\cdot t = 0\)）。由约定 2.8，变换后两点为 \(M_3 p_1+t_0\) 与 \(M_3 p_2+t_0\)，故变换后切向量为 \(t' = M_3 t\)。</li>
           <li><span class="def-key">目标</span>求解 \(3\times 3\) 矩阵 \(G\)，使变换后的法线 \(n' = Gn\) 对任意切向量始终保持垂直（\((Gn)\cdot(M_3 t) = 0\)）。</li>
@@ -249,14 +256,52 @@
             $$(Gn)^{\mathsf T}(M_3 t) = n^{\mathsf T}(G^{\mathsf T} M_3)t = 0.$$
           </div>
           <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>解出法线矩阵 \(G\)。</strong>已知原空间满足 \(n^{\mathsf T}I t = 0\)。因法线只关心方向（对任意非零常数倍 \(\lambda\neq 0\) 不敏感，且变换后仍会归一化），只需令 \(G^{\mathsf T}M_3 = \lambda I\)。取最简 \(\lambda = 1\) 即 \(G^{\mathsf T}M_3 = I\)，两边右乘 \(M_3^{-1}\) 并用性质 2.2 得 \(G^{\mathsf T} = M_3^{-1}\)，两边再同时取转置（由定义 2.1 知 \((G^{\mathsf T})^{\mathsf T}=G\)）即得：</p>
+            <p><span class="step-badge">STEP 2</span><strong>解出法线矩阵 \(G\)。</strong>已知原空间满足 \(n^{\mathsf T}I t = 0\)。因法线不仅要保持垂直，还须保持指向外侧的同侧朝向（只对正数倍 \(\lambda &gt; 0\) 不敏感，乘以负数倍会把法线翻到反面），故令 \(G^{\mathsf T}M_3 = \lambda I\)（\(\lambda &gt; 0\)）。取最简 \(\lambda = 1\) 即 \(G^{\mathsf T}M_3 = I\)，两边右乘 \(M_3^{-1}\) 并用性质 2.2 得 \(G^{\mathsf T} = M_3^{-1}\)，两边再同时取转置（由定义 2.1 知 \((G^{\mathsf T})^{\mathsf T}=G\)）即得：</p>
             $$G = (M_3^{-1})^{\mathsf T}.$$
           </div>
           <div class="proof-step">
             <p><span class="step-badge">STEP 3</span><strong>常见特例验算。</strong></p>
             <p>• <strong>纯旋转（正交矩阵 \(M_3 = R\)）</strong>：由引理 2.5 知 \(R^{-1} = R^{\mathsf T}\)，故 \(G = (R^{\mathsf T})^{\mathsf T} = R = M_3\)，直接用原矩阵即可。</p>
-            <p>• <strong>沿轴非等比缩放 \(S = \operatorname{diag}(s_x,s_y,s_z)\)</strong>：直接相乘验得 \(S^{-1} = \operatorname{diag}(1/s_x,1/s_y,1/s_z)\) 且对角阵转置不变，故 \(G = S^{-1}\)（表面某轴压扁一半，法线该分量恰好拉长 \(2\) 倍以保持垂直）。</p>
+            <p>• <strong>沿轴非等比缩放（含负缩放镜像） \(S = \operatorname{diag}(s_x,s_y,s_z)\)</strong>：直接相乘验得 \(S^{-1} = \operatorname{diag}(1/s_x,1/s_y,1/s_z)\) 且对角阵转置不变，故 \(G = S^{-1}\)（表面某轴压扁一半，法线该分量恰好拉长 \(2\) 倍以保持垂直；若某轴取负缩放镜像，\(1/s_i &lt; 0\) 会同步把法线翻向外侧）。</p>
             <p>• <strong>先缩放后旋转 \(M_3 = RS\)</strong>：由性质 2.2 易验 \((S^{-1}R^{-1})(RS)=I\)（即 \(M_3^{-1}=S^{-1}R^{\mathsf T}\)），再由引理 2.4 反转律得 \(G = (S^{-1}R^{\mathsf T})^{\mathsf T} = R S^{-1}\)——旋转部分保持原方向，缩放部分自动取倒数，变换后归一化即可（零法线保留零）。</p>
+            <p>• <strong>一般可逆矩阵 \(M_3\)（含切变、先旋转后缩放等任意复合）</strong>：无法手拆为 \(RS\) 时，直接从 \(M_3\) 的三列用叉积与三维行列式算出 \(G\)，见问题 2.10。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prob" id="normal-matrix-explicit">
+        <h2 class="math-box-title"><span class="tag">问题 2.10</span><span>给定列向量 \(M_3 = (c_0\;\; c_1\;\; c_2)\)，显式求解法线矩阵 \(G\)</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>模型变换包含切变、先旋转后缩放或任意线性复合时，直接由左上角 \(3\times 3\) 子矩阵的三列用叉积与三维行列式算出 \((M_3^{-1})^{\mathsf T}\)，同时自动处理负缩放镜像翻转。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>可逆 \(3\times 3\) 矩阵按列拆写为 \(M_3 = (c_0\;\; c_1\;\; c_2)\)，模型空间顶点法线为 \(n = (n_x, n_y, n_z)^{\mathsf T}\)。</li>
+          <li><span class="def-key">目标</span>不拆解旋转与缩放，直接用 \(c_0, c_1, c_2\) 显式写出法线矩阵 \(G = (M_3^{-1})^{\mathsf T}\)（问题 2.9）的完整 \(3\times 3\) 表达式与变换后的法线 \(Gn\)。</li>
+        </ul>
+
+        <div class="proof-box">
+          <span class="proof-label">求解</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>用叉积构造正交候选三列 \(\tilde{G}\)。</strong>先暂不调缩放，按第 1 章定义 1.3 构造三根向量并排成 \(3\times 3\) 矩阵 \(\tilde{G}\)：</p>
+            $$\tilde{g}_0 = c_1 \times c_2, \qquad \tilde{g}_1 = c_2 \times c_0, \qquad \tilde{g}_2 = c_0 \times c_1, \qquad \tilde{G} = (\tilde{g}_0\;\; \tilde{g}_1\;\; \tilde{g}_2).$$
+            <p>由第 1 章引理 1.7（叉积同时垂直于两输入向量），\(\tilde{g}_0\) 垂直于 \(c_1, c_2\)，\(\tilde{g}_1\) 垂直于 \(c_2, c_0\)，\(\tilde{g}_2\) 垂直于 \(c_0, c_1\)，故对所有非对角下标 \(i \neq j\) 恒有 \(c_i \cdot \tilde{g}_j = 0\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>验证三条对角点积相等（三维行列式 \(d\)）。</strong>记 \(d = c_0 \cdot \tilde{g}_0 = c_0 \cdot (c_1 \times c_2)\)。按第 1 章定义 1.1 与定义 1.3 展开为分量：</p>
+            $$d = c_{0x}(c_{1y}c_{2z}-c_{1z}c_{2y}) + c_{0y}(c_{1z}c_{2x}-c_{1x}c_{2z}) + c_{0z}(c_{1x}c_{2y}-c_{1y}c_{2x}).$$
+            <p>将下标按 \(0 \to 1 \to 2 \to 0\) 轮换后，六项乘积的加减完全不变，因此三条对角点积全部相等：</p>
+            $$c_0 \cdot \tilde{g}_0 = c_1 \cdot \tilde{g}_1 = c_2 \cdot \tilde{g}_2 = d.$$
+            <p>（\(d\) 即 \(M_3\) 的三维行列式 \(\det(M_3)\)，几何上等于三列张成的有向体积。）</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>证明 \(d \neq 0\) 并解出显式法线矩阵 \(G\)。</strong>\(M_3^{\mathsf T}\) 的三行正是 \(c_0^{\mathsf T}, c_1^{\mathsf T}, c_2^{\mathsf T}\)。按定义 2.1 与引理 2.4（\(u^{\mathsf T}v = u\cdot v\)）展开乘积 \(M_3^{\mathsf T}\tilde{G}\)：</p>
+            $$M_3^{\mathsf T}\tilde{G} = \begin{pmatrix} c_0\cdot\tilde{g}_0 & c_0\cdot\tilde{g}_1 & c_0\cdot\tilde{g}_2 \\ c_1\cdot\tilde{g}_0 & c_1\cdot\tilde{g}_1 & c_1\cdot\tilde{g}_2 \\ c_2\cdot\tilde{g}_0 & c_2\cdot\tilde{g}_1 & c_2\cdot\tilde{g}_2 \end{pmatrix} = \begin{pmatrix} d & 0 & 0 \\ 0 & d & 0 \\ 0 & 0 & d \end{pmatrix} = dI.$$
+            <p>因 \(M_3\) 可逆，必有 \(d \neq 0\)（反证：若 \(d=0\)，当 \(\tilde{g}_0 \neq \mathbf{0}\) 时上式第一列得 \(M_3^{\mathsf T}\tilde{g}_0 = \mathbf{0}\)，左乘 \((M_3^{-1})^{\mathsf T}\) 导出 \(\tilde{g}_0 = \mathbf{0}\) 矛盾；当 \(\tilde{g}_0 = \mathbf{0}\) 时由第 1 章引理 1.7 知 \(c_1, c_2\) 共线，与 \(M_3\) 可逆矛盾）。两边同除 \(d\)，令：</p>
+            $$G = \frac{1}{d}\,\tilde{G} = \frac{1}{c_0\cdot(c_1\times c_2)}\bigl(c_1\times c_2 \;\;\; c_2\times c_0 \;\;\; c_0\times c_1\bigr),$$
+            <p>即得 \(M_3^{\mathsf T}G = I\)。两边左乘 \((M_3^{\mathsf T})^{-1}\)，由性质 2.2 与引理 2.4（转置与求逆交换）立得 \(G = (M_3^{\mathsf T})^{-1} = (M_3^{-1})^{\mathsf T}\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 4</span><strong>按列组合写出法线变换公式。</strong>由定义 2.3（矩阵右乘列向量等于三列按分量线性组合），无需显式拼出 \(G\) 的全部九个元素，直接写为三列线性组合即得变换后的未归一化法线：</p>
+            $$Gn = \frac{1}{d}\,(n_x\,\tilde{g}_0 + n_y\,\tilde{g}_1 + n_z\,\tilde{g}_2),$$
+            <p>最后归一化为单位向量即可。注意 \(1/d\) 必须保留 \(d &lt; 0\) 时的负号，这样在奇次负缩放镜像反射下法线才会正确翻面；若原法线为零向量或变换退化（\(d = 0\)），则输出保留零向量 \(\mathbf{0}\)。</p>
           </div>
         </div>
       </section>
@@ -312,7 +357,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js?v=4"></script>
+  <script defer src="js/canvas-kit.js?v=5"></script>
   <script defer src="js/matrix.js?v=2"></script>
   <script>
     renderMathInElement(document.body, {

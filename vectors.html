@@ -6,7 +6,7 @@
   <title>向量 · Rendering Pipeline Lab</title>
   <meta name="description" content="从零公理化推导三维向量点积、叉积、余弦定理一致性、向量三重积，并求解正交投影与左手系相机三轴构造。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
-  <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
+  <script>(function(){var t=localStorage.getItem('render-lab-theme');document.documentElement.dataset.theme=(t==='dark'||t==='light')?t:'light';})();</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="css/site.css?v=2">
 </head>
@@ -237,7 +237,7 @@
           <div>
             <p class="kicker">图示 · 投影与有向面积</p>
             <h2>拖动向量，对照投影与面积公式</h2>
-            <p>直接拖动右侧画布上的蓝点 \(u\) 或珊瑚红点 \(v\)，也可点击下方预设切换到典型位置。</p>
+            <p>直接拖动画布上的蓝点 \(u\) 或珊瑚红点 \(v\)，也可点击下方预设切换到典型位置。</p>
           </div>
           <div>
             <label>典型构型</label>
@@ -283,7 +283,7 @@
           <div>
             <p class="kicker">图示 · 三维坐标系手性</p>
             <h2>切换左 / 右手系，水平旋转视角</h2>
-            <p>左右拖拽右侧画布水平旋转观察。固定 \(+X\)（右）和 \(+Y\)（上）时，左手系与右手系的 \(+Z\) 轴恰好指向相反两侧。</p>
+            <p>左右拖动画布水平旋转观察。固定 \(+X\)（右）和 \(+Y\)（上）时，左手系与右手系的 \(+Z\) 轴恰好指向相反两侧。</p>
           </div>
           <p id="handOut" class="readout" aria-live="polite"></p>
         </div>
@@ -341,7 +341,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js?v=4"></script>
+  <script defer src="js/canvas-kit.js?v=5"></script>
   <script defer src="js/vectors.js"></script>
   <script>
     renderMathInElement(document.body, {

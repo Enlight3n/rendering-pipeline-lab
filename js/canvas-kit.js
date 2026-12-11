@@ -1,10 +1,11 @@
 window.RenderLab = (() => {
-  // 立即应用已保存的主题，避免闪烁
-  const savedTheme = localStorage.getItem('render-lab-theme') || 'dark';
+  // 立即应用已保存的主题，默认浅色并平滑清理旧临时值
+  const rawTheme = localStorage.getItem('render-lab-theme');
+  const savedTheme = rawTheme === 'dark' || rawTheme === 'light' ? rawTheme : 'light';
   document.documentElement.dataset.theme = savedTheme;
 
   function getTheme() {
-    const isLight = document.documentElement.dataset.theme === 'light';
+    const isLight = document.documentElement.dataset.theme !== 'dark';
     return isLight
       ? {
           isLight: true,
@@ -21,10 +22,10 @@ window.RenderLab = (() => {
         }
       : {
           isLight: false,
-          bg: '#0c1220',
-          grid: 'rgba(148, 163, 184, 0.08)',
-          axis: 'rgba(148, 163, 184, 0.24)',
-          ink: '#e8eef8',
+          bg: '#121722',
+          grid: 'rgba(148, 163, 184, 0.07)',
+          axis: 'rgba(148, 163, 184, 0.22)',
+          ink: '#e6eaf0',
           muted: '#94a3b8',
           cyan: '#38bdf8',
           coral: '#fb7185',
@@ -183,6 +184,9 @@ window.RenderLab = (() => {
     canvas.addEventListener('pointerdown', (e) => {
       const hit = findHit(getPos(e));
       if (hit) {
+        e.preventDefault();
+        window.getSelection?.()?.removeAllRanges();
+        document.body.classList.add('canvas-dragging');
         activeId = hit;
         canvas.setPointerCapture(e.pointerId);
         canvas.style.cursor = 'grabbing';
@@ -207,6 +211,7 @@ window.RenderLab = (() => {
     const end = () => {
       if (!activeId) return;
       activeId = null;
+      document.body.classList.remove('canvas-dragging');
       canvas.style.cursor = hoveredId ? 'grab' : 'default';
       onStateChange?.({ activeId, hoveredId });
     };
@@ -317,10 +322,16 @@ window.RenderLab = (() => {
     if (btn && !btn.dataset.themeBound) {
       btn.dataset.themeBound = '1';
       btn.addEventListener('click', () => {
-        const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.classList.add('theme-switching');
         document.documentElement.dataset.theme = next;
         localStorage.setItem('render-lab-theme', next);
         window.dispatchEvent(new Event('themechange'));
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.documentElement.classList.remove('theme-switching');
+          });
+        });
       });
     }
 
@@ -363,6 +374,7 @@ window.RenderLab = (() => {
         '定义 2.1': 'def-matrix', '性质 2.2': 'prop-mul', '定义 2.3': 'def-linear',
         '引理 2.4': 'lemma-transpose', '引理 2.5': 'lemma-ortho', '引理 2.6': 'lemma-block',
         '引理 2.7': 'lemma-det', '约定 2.8': 'homogeneous', '问题 2.9': 'normal-matrix',
+        '问题 2.10': 'normal-matrix-explicit',
         '定义 3.1': 'convention', '引理 3.2': 'lemma-rot', '引理 3.3': 'lemma-ortho-prod',
         '问题 3.4': 'euler', '辨析 3.5': 'euler-intrinsic', '问题 3.6': 'view-matrix',
         '定义 4.1': 'frustum', '引理 4.2': 'lemma-nonlinear', '问题 4.3': 'xy-solve',

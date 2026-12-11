@@ -6,7 +6,7 @@
   <title>相机与视图变换 · Rendering Pipeline Lab</title>
   <meta name="description" content="从左手系单轴旋转矩阵与正交乘积闭环出发，严格推导 Z→X→Y 欧拉角姿态与视图矩阵分块求逆。">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
-  <script>document.documentElement.dataset.theme=localStorage.getItem('render-lab-theme')||'dark';</script>
+  <script>(function(){var t=localStorage.getItem('render-lab-theme');document.documentElement.dataset.theme=(t==='dark'||t==='light')?t:'light';})();</script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="css/site.css?v=2">
 </head>
@@ -246,7 +246,7 @@
           <div>
             <p class="kicker">图示 · 相机姿态与双视角观察</p>
             <h2>调节欧拉角与眼点，对照观察空间</h2>
-            <p>可在右侧顶栏切换<strong>相机所见画面</strong>或<strong>外部观察相机三轴 \((r,u,f)\)</strong>，直观对照姿态与视图矩阵输出。</p>
+            <p>可在画布上方顶栏切换<strong>相机所见画面</strong>或<strong>外部观察相机三轴 \((r,u,f)\)</strong>，直观对照姿态与视图矩阵输出。</p>
           </div>
 
           <div class="xyz-grid">
@@ -307,7 +307,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="js/canvas-kit.js?v=4"></script>
+  <script defer src="js/canvas-kit.js?v=5"></script>
   <script defer src="js/camera.js?v=2"></script>
   <script>
     renderMathInElement(document.body, {

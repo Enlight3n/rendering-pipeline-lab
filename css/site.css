@@ -1,13 +1,13 @@
 :root {
-  --bg: #080b12;
-  --bg-glow: #111b2e;
-  --surface: rgba(16, 22, 36, 0.82);
-  --surface-solid: #101624;
-  --surface-2: #172033;
-  --ink: #e8eef8;
+  --bg: #0f131a;
+  --bg-glow: #161d2b;
+  --surface: #161b26;
+  --surface-solid: #161b26;
+  --surface-2: #1e2534;
+  --ink: #e6eaf0;
   --muted: #94a3b8;
-  --line: rgba(148, 163, 184, 0.16);
-  --line-strong: rgba(148, 163, 184, 0.3);
+  --line: rgba(148, 163, 184, 0.14);
+  --line-strong: rgba(148, 163, 184, 0.25);
 
   --cyan: #38bdf8;
   --coral: #fb7185;
@@ -17,19 +17,19 @@
 
   --sans: "Inter", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-  --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  --canvas-bg: #0c1220;
-  --sub-bg: rgba(8, 11, 18, 0.48);
-  --readout-bg: #080b12;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  --canvas-bg: #121722;
+  --sub-bg: rgba(15, 19, 26, 0.58);
+  --readout-bg: #11151e;
   --readout-ink: #cbd5e1;
-  --nav-bg: rgba(8, 11, 18, 0.75);
+  --nav-bg: rgba(15, 19, 26, 0.88);
 }
 
-/* 白天模式（清爽高对比学术纸面风） */
+/* 白天模式（默认：清爽高对比学术纸面风） */
 [data-theme="light"] {
   --bg: #f6f8fc;
   --bg-glow: #e8f0fe;
-  --surface: rgba(255, 255, 255, 0.92);
+  --surface: #ffffff;
   --surface-solid: #ffffff;
   --surface-2: #eef2f8;
   --ink: #0f172a;
@@ -43,12 +43,24 @@
   --violet: #7c3aed;
   --amber: #d97706;
 
-  --shadow: 0 14px 36px rgba(15, 23, 42, 0.06);
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
   --canvas-bg: #f8fafc;
   --sub-bg: #f1f5f9;
   --readout-bg: #f1f5f9;
   --readout-ink: #1e293b;
-  --nav-bg: rgba(246, 248, 252, 0.84);
+  --nav-bg: rgba(246, 248, 252, 0.9);
+}
+
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+body.canvas-dragging,
+body.canvas-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 * { box-sizing: border-box; }
@@ -57,10 +69,7 @@ html { scroll-behavior: smooth; scrollbar-gutter: stable; }
 body {
   margin: 0;
   color: var(--ink);
-  background:
-    radial-gradient(900px 500px at 15% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
-    radial-gradient(700px 450px at 88% 8%, rgba(167, 139, 250, 0.1), transparent 55%),
-    var(--bg);
+  background: var(--bg);
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.75;
@@ -103,15 +112,17 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .top .brand::before {
   content: "";
   width: 9px;
   height: 9px;
+  flex-shrink: 0;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--cyan), var(--violet));
-  box-shadow: 0 0 12px var(--cyan);
+  background: var(--cyan);
 }
 
 .top nav {
@@ -157,11 +168,11 @@ code {
 }
 
 .theme-btn::before {
-  content: "🌙 深色";
+  content: "深色";
 }
 
 [data-theme="light"] .theme-btn::before {
-  content: "☀️ 浅色";
+  content: "浅色";
 }
 
 .theme-btn:hover {
@@ -271,26 +282,58 @@ main {
   .doc-layout {
     grid-template-columns: 1fr;
     gap: 1.2rem;
+    padding-top: 1.4rem;
   }
   .side-toc {
     position: static;
     max-height: none;
+    padding: 0.8rem 0.9rem;
   }
-  .side-toc ul {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.35rem;
+  .side-toc .toc-part {
+    margin-top: 0.45rem;
   }
   .side-toc .toc-sub {
-    display: none;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin: 0.25rem 0 0.4rem 0;
+    padding-left: 0;
+    border-left: 0;
   }
-  .side-toc a {
+  .side-toc .toc-sub a {
     border-left: 0;
     border: 1px solid var(--line);
-    padding: 0.28rem 0.65rem;
+    padding: 0.24rem 0.55rem;
+    font-size: 0.78rem;
   }
   .side-toc a.active {
     border-color: var(--cyan);
+  }
+}
+
+@media (max-width: 760px) {
+  .top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+  }
+  .top nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .top nav::-webkit-scrollbar { display: none; }
+  .top nav a,
+  .theme-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .xyz-grid {
+    gap: 0.35rem;
   }
 }
 
@@ -517,6 +560,8 @@ canvas {
   background: var(--canvas-bg);
   border: 1px solid var(--line);
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* 预设按钮组 */
@@ -727,13 +772,15 @@ a.math-ref:hover {
 }
 
 .math-box.def {
-  border-color: rgba(56, 189, 248, 0.36);
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.06), var(--surface) 38%);
+  border-color: rgba(56, 189, 248, 0.26);
+  border-left: 3px solid var(--cyan);
+  background: var(--surface);
 }
 
 .math-box.prop {
-  border-color: rgba(167, 139, 250, 0.36);
-  background: linear-gradient(180deg, rgba(167, 139, 250, 0.07), var(--surface) 38%);
+  border-color: rgba(167, 139, 250, 0.26);
+  border-left: 3px solid var(--violet);
+  background: var(--surface);
 }
 
 .math-box-title {
@@ -768,8 +815,9 @@ a.math-ref:hover {
 }
 
 .math-box.note {
-  border-color: rgba(251, 191, 36, 0.38);
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.07), var(--surface) 38%);
+  border-color: rgba(251, 191, 36, 0.26);
+  border-left: 3px solid var(--amber);
+  background: var(--surface);
 }
 
 .math-box.note .tag {
@@ -778,8 +826,9 @@ a.math-ref:hover {
 }
 
 .math-box.prob {
-  border-color: rgba(52, 211, 153, 0.36);
-  background: linear-gradient(180deg, rgba(52, 211, 153, 0.06), var(--surface) 38%);
+  border-color: rgba(52, 211, 153, 0.26);
+  border-left: 3px solid var(--emerald);
+  background: var(--surface);
 }
 
 .math-box.prob .tag {
@@ -1013,8 +1062,14 @@ p { margin: 0.75rem 0; }
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.15rem;
+}
+
+@media (max-width: 680px) {
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .chapter-card {
@@ -1203,4 +1258,7 @@ p { margin: 0.75rem 0; }
 }
 [data-theme="light"] .diagram-svg text[fill="#fb7185"] {
   fill: #e11d48;
+}
+[data-theme="light"] .diagram-svg text[fill="#a78bfa"] {
+  fill: #7c3aed;
 }

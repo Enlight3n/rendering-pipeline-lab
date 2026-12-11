@@ -198,6 +198,9 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     if (viewMode !== 'third') return;
+    e.preventDefault();
+    window.getSelection?.()?.removeAllRanges();
+    document.body.classList.add('canvas-dragging');
     dragging = true;
     lastPt = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
@@ -212,6 +215,7 @@
   const endDrag = () => {
     if (!dragging) return;
     dragging = false;
+    document.body.classList.remove('canvas-dragging');
     canvas.style.cursor = viewMode === 'third' ? 'grab' : 'default';
   };
   canvas.addEventListener('pointerup', endDrag);
