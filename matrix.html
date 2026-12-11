@@ -270,37 +270,37 @@
       </section>
 
       <section class="math-box prob" id="normal-matrix-explicit">
-        <h2 class="math-box-title"><span class="tag">问题 2.10</span><span>给定列向量 \(M_3 = (c_0\;\; c_1\;\; c_2)\)，显式求解法线矩阵 \(G\)</span></h2>
+        <h2 class="math-box-title"><span class="tag">问题 2.10</span><span>给定列向量 \(M_3 = (c_1\;\; c_2\;\; c_3)\)，显式求解法线矩阵 \(G\)</span></h2>
         <blockquote class="box-usage"><strong>何时用到：</strong>模型变换包含切变、先旋转后缩放或任意线性复合时，直接由左上角 \(3\times 3\) 子矩阵的三列用叉积与三维行列式算出 \((M_3^{-1})^{\mathsf T}\)，同时自动处理负缩放镜像翻转。</blockquote>
         <ul class="cond-list">
-          <li><span class="def-key">已知</span>可逆 \(3\times 3\) 矩阵按列拆写为 \(M_3 = (c_0\;\; c_1\;\; c_2)\)，模型空间顶点法线为 \(n = (n_x, n_y, n_z)^{\mathsf T}\)。</li>
-          <li><span class="def-key">目标</span>不拆解旋转与缩放，直接用 \(c_0, c_1, c_2\) 显式写出法线矩阵 \(G = (M_3^{-1})^{\mathsf T}\)（问题 2.9）的完整 \(3\times 3\) 表达式与变换后的法线 \(Gn\)。</li>
+          <li><span class="def-key">已知</span>可逆 \(3\times 3\) 矩阵按列拆写为 \(M_3 = (c_1\;\; c_2\;\; c_3)\)，模型空间顶点法线为 \(n = (n_x, n_y, n_z)^{\mathsf T}\)。</li>
+          <li><span class="def-key">目标</span>不拆解旋转与缩放，直接用 \(c_1, c_2, c_3\) 显式写出法线矩阵 \(G = (M_3^{-1})^{\mathsf T}\)（问题 2.9）的完整 \(3\times 3\) 表达式与变换后的法线 \(Gn\)。</li>
         </ul>
 
         <div class="proof-box">
           <span class="proof-label">求解</span>
           <div class="proof-step">
             <p><span class="step-badge">STEP 1</span><strong>用叉积构造正交候选三列 \(\tilde{G}\)。</strong>先暂不调缩放，按第 1 章定义 1.3 构造三根向量并排成 \(3\times 3\) 矩阵 \(\tilde{G}\)：</p>
-            $$\tilde{g}_0 = c_1 \times c_2, \qquad \tilde{g}_1 = c_2 \times c_0, \qquad \tilde{g}_2 = c_0 \times c_1, \qquad \tilde{G} = (\tilde{g}_0\;\; \tilde{g}_1\;\; \tilde{g}_2).$$
-            <p>由第 1 章引理 1.7（叉积同时垂直于两输入向量），\(\tilde{g}_0\) 垂直于 \(c_1, c_2\)，\(\tilde{g}_1\) 垂直于 \(c_2, c_0\)，\(\tilde{g}_2\) 垂直于 \(c_0, c_1\)，故对所有非对角下标 \(i \neq j\) 恒有 \(c_i \cdot \tilde{g}_j = 0\)。</p>
+            $$\tilde{g}_1 = c_2 \times c_3, \qquad \tilde{g}_2 = c_3 \times c_1, \qquad \tilde{g}_3 = c_1 \times c_2, \qquad \tilde{G} = (\tilde{g}_1\;\; \tilde{g}_2\;\; \tilde{g}_3).$$
+            <p>由第 1 章引理 1.7（叉积同时垂直于两输入向量），\(\tilde{g}_1\) 垂直于 \(c_2, c_3\)，\(\tilde{g}_2\) 垂直于 \(c_3, c_1\)，\(\tilde{g}_3\) 垂直于 \(c_1, c_2\)，故对所有非对角下标 \(i \neq j\) 恒有 \(c_i \cdot \tilde{g}_j = 0\)。</p>
           </div>
           <div class="proof-step">
-            <p><span class="step-badge">STEP 2</span><strong>验证三条对角点积相等（三维行列式 \(d\)）。</strong>记 \(d = c_0 \cdot \tilde{g}_0 = c_0 \cdot (c_1 \times c_2)\)。按第 1 章定义 1.1 与定义 1.3 展开为分量：</p>
-            $$d = c_{0x}(c_{1y}c_{2z}-c_{1z}c_{2y}) + c_{0y}(c_{1z}c_{2x}-c_{1x}c_{2z}) + c_{0z}(c_{1x}c_{2y}-c_{1y}c_{2x}).$$
-            <p>将下标按 \(0 \to 1 \to 2 \to 0\) 轮换后，六项乘积的加减完全不变，因此三条对角点积全部相等：</p>
-            $$c_0 \cdot \tilde{g}_0 = c_1 \cdot \tilde{g}_1 = c_2 \cdot \tilde{g}_2 = d.$$
+            <p><span class="step-badge">STEP 2</span><strong>验证三条对角点积相等（三维行列式 \(d\)）。</strong>记 \(d = c_1 \cdot \tilde{g}_1 = c_1 \cdot (c_2 \times c_3)\)。按第 1 章定义 1.1 与定义 1.3 展开为分量：</p>
+            $$d = c_{1x}(c_{2y}c_{3z}-c_{2z}c_{3y}) + c_{1y}(c_{2z}c_{3x}-c_{2x}c_{3z}) + c_{1z}(c_{2x}c_{3y}-c_{2y}c_{3x}).$$
+            <p>将下标按 \(1 \to 2 \to 3 \to 1\) 轮换后，六项乘积的加减完全不变，因此三条对角点积全部相等：</p>
+            $$c_1 \cdot \tilde{g}_1 = c_2 \cdot \tilde{g}_2 = c_3 \cdot \tilde{g}_3 = d.$$
             <p>（\(d\) 即 \(M_3\) 的三维行列式 \(\det(M_3)\)，几何上等于三列张成的有向体积。）</p>
           </div>
           <div class="proof-step">
-            <p><span class="step-badge">STEP 3</span><strong>证明 \(d \neq 0\) 并解出显式法线矩阵 \(G\)。</strong>\(M_3^{\mathsf T}\) 的三行正是 \(c_0^{\mathsf T}, c_1^{\mathsf T}, c_2^{\mathsf T}\)。按定义 2.1 与引理 2.4（\(u^{\mathsf T}v = u\cdot v\)）展开乘积 \(M_3^{\mathsf T}\tilde{G}\)：</p>
-            $$M_3^{\mathsf T}\tilde{G} = \begin{pmatrix} c_0\cdot\tilde{g}_0 & c_0\cdot\tilde{g}_1 & c_0\cdot\tilde{g}_2 \\ c_1\cdot\tilde{g}_0 & c_1\cdot\tilde{g}_1 & c_1\cdot\tilde{g}_2 \\ c_2\cdot\tilde{g}_0 & c_2\cdot\tilde{g}_1 & c_2\cdot\tilde{g}_2 \end{pmatrix} = \begin{pmatrix} d & 0 & 0 \\ 0 & d & 0 \\ 0 & 0 & d \end{pmatrix} = dI.$$
-            <p>因 \(M_3\) 可逆，必有 \(d \neq 0\)（反证：若 \(d=0\)，当 \(\tilde{g}_0 \neq \mathbf{0}\) 时上式第一列得 \(M_3^{\mathsf T}\tilde{g}_0 = \mathbf{0}\)，左乘 \((M_3^{-1})^{\mathsf T}\) 导出 \(\tilde{g}_0 = \mathbf{0}\) 矛盾；当 \(\tilde{g}_0 = \mathbf{0}\) 时由第 1 章引理 1.7 知 \(c_1, c_2\) 共线，与 \(M_3\) 可逆矛盾）。两边同除 \(d\)，令：</p>
-            $$G = \frac{1}{d}\,\tilde{G} = \frac{1}{c_0\cdot(c_1\times c_2)}\bigl(c_1\times c_2 \;\;\; c_2\times c_0 \;\;\; c_0\times c_1\bigr),$$
+            <p><span class="step-badge">STEP 3</span><strong>证明 \(d \neq 0\) 并解出显式法线矩阵 \(G\)。</strong>\(M_3^{\mathsf T}\) 的三行正是 \(c_1^{\mathsf T}, c_2^{\mathsf T}, c_3^{\mathsf T}\)。按定义 2.1 与引理 2.4（\(u^{\mathsf T}v = u\cdot v\)）展开乘积 \(M_3^{\mathsf T}\tilde{G}\)：</p>
+            $$M_3^{\mathsf T}\tilde{G} = \begin{pmatrix} c_1\cdot\tilde{g}_1 & c_1\cdot\tilde{g}_2 & c_1\cdot\tilde{g}_3 \\ c_2\cdot\tilde{g}_1 & c_2\cdot\tilde{g}_2 & c_2\cdot\tilde{g}_3 \\ c_3\cdot\tilde{g}_1 & c_3\cdot\tilde{g}_2 & c_3\cdot\tilde{g}_3 \end{pmatrix} = \begin{pmatrix} d & 0 & 0 \\ 0 & d & 0 \\ 0 & 0 & d \end{pmatrix} = dI.$$
+            <p>因 \(M_3\) 可逆，必有 \(d \neq 0\)（反证：若 \(d=0\)，当 \(\tilde{g}_1 \neq \mathbf{0}\) 时上式第一列得 \(M_3^{\mathsf T}\tilde{g}_1 = \mathbf{0}\)，左乘 \((M_3^{-1})^{\mathsf T}\) 导出 \(\tilde{g}_1 = \mathbf{0}\) 矛盾；当 \(\tilde{g}_1 = \mathbf{0}\) 时由第 1 章引理 1.7 知 \(c_2, c_3\) 共线，与 \(M_3\) 可逆矛盾）。两边同除 \(d\)，令：</p>
+            $$G = \frac{1}{d}\,\tilde{G} = \frac{1}{c_1\cdot(c_2\times c_3)}\bigl(c_2\times c_3 \;\;\; c_3\times c_1 \;\;\; c_1\times c_2\bigr),$$
             <p>即得 \(M_3^{\mathsf T}G = I\)。两边左乘 \((M_3^{\mathsf T})^{-1}\)，由性质 2.2 与引理 2.4（转置与求逆交换）立得 \(G = (M_3^{\mathsf T})^{-1} = (M_3^{-1})^{\mathsf T}\)。</p>
           </div>
           <div class="proof-step">
             <p><span class="step-badge">STEP 4</span><strong>按列组合写出法线变换公式。</strong>由定义 2.3（矩阵右乘列向量等于三列按分量线性组合），无需显式拼出 \(G\) 的全部九个元素，直接写为三列线性组合即得变换后的未归一化法线：</p>
-            $$Gn = \frac{1}{d}\,(n_x\,\tilde{g}_0 + n_y\,\tilde{g}_1 + n_z\,\tilde{g}_2),$$
+            $$Gn = \frac{1}{d}\,(n_x\,\tilde{g}_1 + n_y\,\tilde{g}_2 + n_z\,\tilde{g}_3),$$
             <p>最后归一化为单位向量即可。注意 \(1/d\) 必须保留 \(d &lt; 0\) 时的负号，这样在奇次负缩放镜像反射下法线才会正确翻面；若原法线为零向量或变换退化（\(d = 0\)），则输出保留零向量 \(\mathbf{0}\)。</p>
           </div>
         </div>

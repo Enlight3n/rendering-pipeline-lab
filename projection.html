@@ -107,7 +107,7 @@
 
       <section class="math-box prob" id="xy-solve">
         <h2 class="math-box-title"><span class="tag">问题 4.3</span><span>由视锥体与无畸变条件，求解 \(x_{\text{ndc}}, y_{\text{ndc}}\)</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>根据垂直视野角 \(\theta\) 与屏幕宽高比 \(a\) 算出横纵缩放系数 \(s_x, s_y\)，填充透视投影矩阵的第 0、1 行。</blockquote>
+        <blockquote class="box-usage"><strong>何时用到：</strong>根据垂直视野角 \(\theta\) 与屏幕宽高比 \(a\) 算出横纵缩放系数 \(s_x, s_y\)，填充透视投影矩阵的第 1、2 行。</blockquote>
         <ul class="cond-list">
           <li><span class="def-key">已知</span>观察空间前方任意一点 \(P(x, y, z)\)（\(z &gt; 0\)），视口、NDC 与视锥体如定义 4.1。</li>
           <li><span class="def-key">条件 1</span>在固定深度 \(z\) 的垂直截面上，\((x, y)\) 均匀线性映射到 \((x_{\text{ndc}}, y_{\text{ndc}})\)，且轴心 \((0, 0, z)\) 映射到 \((0, 0)\)。</li>
@@ -172,7 +172,7 @@
 
       <section class="math-box prob" id="depth">
         <h2 class="math-box-title"><span class="tag">问题 4.4</span><span>在 \(W_{\text{clip}} = z\) 下，求解深度映射系数 \(A, B\)</span></h2>
-        <blockquote class="box-usage"><strong>何时用到：</strong>填充透视矩阵的第 2、3 行，将近远平面深度 \([z_n, z_f]\) 映射到 \([0, 1]\)，供后续深度缓冲判断前后遮挡。</blockquote>
+        <blockquote class="box-usage"><strong>何时用到：</strong>填充透视矩阵的第 3、4 行，将近远平面深度 \([z_n, z_f]\) 映射到 \([0, 1]\)，供后续深度缓冲判断前后遮挡。</blockquote>
         <ul class="cond-list">
           <li><span class="def-key">已知</span>由引理 4.2，透视矩阵第四行取 \((0,0,1,0)\) 输出 \(W_{\text{clip}} = z\)；设第三行只依赖深度 \(z\)（与 \(x,y\) 无关），即 \(Z_{\text{clip}} = A z + B\)。</li>
           <li><span class="def-key">目标</span>求解常数 \(A, B\)，使透视除法后的 \(z_{\text{ndc}} = Z_{\text{clip}} / W_{\text{clip}}\) 满足近平面 \(z = z_n \mapsto 0\)、远平面 \(z = z_f \mapsto 1\)（\(0 &lt; z_n &lt; z_f\)）。</li>
