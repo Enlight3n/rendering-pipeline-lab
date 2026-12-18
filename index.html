@@ -17,6 +17,7 @@
       <a href="matrix.html">2. 矩阵与法线</a>
       <a href="camera.html">3. 相机与视图</a>
       <a href="projection.html">4. 投影与视口</a>
+      <a href="rasterization.html">5. 光栅化与插值</a>
       <button type="button" class="theme-btn" aria-label="切换深浅主题"></button>
     </nav>
   </header>
@@ -40,7 +41,9 @@
       <span class="flow-arrow">→</span>
       <span class="flow-node active">屏幕像素坐标</span>
       <span class="flow-arrow">→</span>
-      <span class="flow-node">光栅化与深度测试</span>
+      <span class="flow-node active">光栅化与插值</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-node">深度测试与整帧管线</span>
     </div>
 
     <section class="card-grid">
@@ -68,6 +71,11 @@
         <p>视锥体几何约束、1/z 非线性深度映射、齐次裁剪与视口变换。</p>
       </a>
 
+      <a class="chapter-card" href="rasterization.html">
+        <span class="num">CHAPTER 05 · 光栅化与插值</span>
+        <h3>三角形光栅化、Top-Left 规则与透视校正插值</h3>
+        <p>像素中心、边函数与重心坐标、共享边零裂缝判定，以及 1/w 属性插值与深度线性推论。</p>
+      </a>
     </section>
   </main>
   <script defer src="js/canvas-kit.js?v=5"></script>

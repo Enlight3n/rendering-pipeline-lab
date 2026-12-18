@@ -363,7 +363,8 @@ window.RenderLab = (() => {
         '1': 'vectors.html',
         '2': 'matrix.html',
         '3': 'camera.html',
-        '4': 'projection.html'
+        '4': 'projection.html',
+        '5': 'rasterization.html'
       };
 
       const CROSS_REF_ANCHORS = {
@@ -378,7 +379,10 @@ window.RenderLab = (() => {
         '定义 3.1': 'convention', '引理 3.2': 'lemma-rot', '引理 3.3': 'lemma-ortho-prod',
         '问题 3.4': 'euler', '辨析 3.5': 'euler-intrinsic', '问题 3.6': 'view-matrix',
         '定义 4.1': 'frustum', '引理 4.2': 'lemma-nonlinear', '问题 4.3': 'xy-solve',
-        '问题 4.4': 'depth', '问题 4.5': 'matrix', '辨析 4.6': 'clip-why'
+        '问题 4.4': 'depth', '问题 4.5': 'matrix', '辨析 4.6': 'clip-why',
+        '定义 5.1': 'def-edge', '定义 5.2': 'def-bary', '引理 5.3': 'lemma-bary',
+        '引理 5.4': 'lemma-topleft', '引理 5.5': 'lemma-persp',
+        '问题 5.6': 'prob-coverage', '问题 5.7': 'prob-interp'
       };
 
       const boxMap = new Map();

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>光栅化与透视校正插值 · Rendering Pipeline Lab</title>
+  <meta name="description" content="从离散帧缓冲像素中心与二维边函数出发，严格证明重心坐标唯一性、左下原点 Top-Left 共享边规则，以及 1/w 透视校正插值与深度屏幕线性插值。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23a78bfa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230c1220'/%3E%3Cpolygon points='16,5 26,11 26,21 16,27 6,21 6,11' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cline x1='16' y1='16' x2='16' y2='27' stroke='%2338bdf8' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='26' y2='11' stroke='%23a78bfa' stroke-width='2'/%3E%3Cline x1='16' y1='16' x2='6' y2='11' stroke='%2334d399' stroke-width='2'/%3E%3C/svg%3E">
+  <script>(function(){var t=localStorage.getItem('render-lab-theme');document.documentElement.dataset.theme=(t==='dark'||t==='light')?t:'light';})();</script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="css/site.css?v=2">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="index.html">Rendering Pipeline Lab</a>
+    <nav>
+      <a href="vectors.html">1. 向量</a>
+      <a href="matrix.html">2. 矩阵与法线</a>
+      <a href="camera.html">3. 相机与视图</a>
+      <a href="projection.html">4. 投影与视口</a>
+      <a href="rasterization.html" aria-current="page">5. 光栅化与插值</a>
+      <button type="button" class="theme-btn" aria-label="切换深浅主题"></button>
+    </nav>
+  </header>
+
+  <main class="doc-layout">
+    <aside class="side-toc" aria-label="本页目录">
+      <p class="side-toc-title">本页目录</p>
+      <ul>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-def">一、定义与基础性质</a>
+          <ul class="toc-sub">
+            <li><a href="#def-edge">5.1 帧缓冲与边函数</a></li>
+            <li><a href="#def-bary">5.2 重心坐标定义</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-lemma">二、引理与证明</a>
+          <ul class="toc-sub">
+            <li><a href="#lemma-bary">5.3 重心归一化与绕序无关</a></li>
+            <li><a href="#lemma-topleft">5.4 共享边与 Top-Left 归属</a></li>
+            <li><a href="#lemma-persp">5.5 1/w 仿射不变性与深度</a></li>
+          </ul>
+        </li>
+        <li class="toc-group">
+          <a class="toc-part" href="#part-app">三、图形学问题与求解</a>
+          <ul class="toc-sub">
+            <li><a href="#prob-coverage">5.6 覆盖判定与共享边光栅化</a></li>
+            <li><a href="#prob-interp">5.7 透视校正与片元输出边界</a></li>
+          </ul>
+        </li>
+      </ul>
+    </aside>
+
+    <div class="doc-main">
+      <p class="kicker">CHAPTER 05 · 光栅化与插值</p>
+      <h1>三角形光栅化、Top-Left 规则与透视校正插值</h1>
+      <p class="lede">第 4 章已经把三角形的三个顶点送到了屏幕上，这一章接着解决两件事：挑出三角形覆盖了哪些像素（保证拼接处不留缝、不重画），再算出每个像素上准确的颜色、纹理坐标与深度。</p>
+      <div class="pipeline-note">
+        <span class="badge">为什么重要</span>
+        <span>这一步把三角形真正画成像素：边界归属定错了，相邻三角形之间就会裂出黑缝或重复着色；颜色和纹理直接在屏幕上平均分配，贴到斜面上就会沿对角线扭曲折断。</span>
+      </div>
+
+      <!-- ==================== PART 1: 定义与基础性质 ==================== -->
+      <h2 class="statement" id="part-def"><span class="label">PART 1</span>定义与基础性质</h2>
+
+      <section class="math-box def" id="def-edge">
+        <h2 class="math-box-title"><span class="tag">定义 5.1</span><span>帧缓冲网格、像素中心与二维边函数</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>将定义 4.1 映射出的连续视口坐标 \((x_s, y_s)\in[0,W_{\text{px}}]\times[0,H_{\text{px}}]\) 离散采样到物理像素数组，并用统一符号判断采样点落在三角形哪一侧。</blockquote>
+        <ul class="def-list">
+          <li>
+            <span class="def-key">1. 像素网格与存储</span>
+            帧缓冲由宽 \(W_{\text{px}} &gt; 0\)、高 \(H_{\text{px}} &gt; 0\) 的整数网格 \((i, j)\in\{0,\dots,W_{\text{px}}-1\}\times\{0,\dots,H_{\text{px}}-1\}\) 组成。坐标原点在左下角（\(+x\) 向右、\(+y\) 向上），与行优先一维缓冲下标 \(j\cdot W_{\text{px}} + i\) 一一对应。
+          </li>
+          <li>
+            <span class="def-key">2. 像素中心采样</span>
+            整数格 \((i, j)\) 占据连续区域 \([i,\,i+1)\times[j,\,j+1)\)，光栅化以格子几何中心作为采样点：
+            $$P_{ij} = \bigl(i + 0.5,\; j + 0.5\bigr).$$
+          </li>
+          <li>
+            <span class="def-key">3. 二维边函数与有向面积</span>
+            对平面有向边 \(A \to B\)（边向量 \(e = B - A = (e_x, e_y)\)）及任意点 \(P\)，借助引理 2.7 的二维行列式定义<strong>边函数（Edge Function）</strong>：
+            $$E_{AB}(P) = \det(B - A,\; P - A) = (B_x - A_x)(P_y - A_y) - (B_y - A_y)(P_x - A_x).$$
+            在左下原点（\(+x\) 向右、\(+y\) 向上）平面中，\(E_{AB}(P) &gt; 0\) 表示 \(P\) 严格位于有向边 \(A\to B\) 的<strong>左侧</strong>，\(E_{AB}(P)=0\) 表示共线，\(E_{AB}(P) &lt; 0\) 位于右侧。对三角形 \((V_0, V_1, V_2)\)，记其两倍有向面积为
+            $$\Delta = E_{01}(V_2) = \det(V_1 - V_0,\; V_2 - V_0).$$
+            \(\Delta &gt; 0\) 为逆时针（CCW），\(\Delta &lt; 0\) 为顺时针（CW），\(\Delta = 0\) 表示三顶点共线或重合的退化三角形（面积为零）。
+          </li>
+        </ul>
+
+        <svg class="diagram-svg" viewBox="0 0 640 220" role="img" aria-label="左下原点像素网格、像素中心与边函数正负半平面示意图">
+          <!-- 左半：4x3 像素网格与 (i+0.5, j+0.5) -->
+          <text x="26" y="24" fill="#38bdf8" font-size="11.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">左下原点网格与采样中心 (i+0.5, j+0.5)</text>
+          <g stroke="rgba(148,163,184,0.32)" stroke-width="1">
+            <line x1="48" y1="44" x2="240" y2="44"/>
+            <line x1="48" y1="92" x2="240" y2="92"/>
+            <line x1="48" y1="140" x2="240" y2="140"/>
+            <line x1="48" y1="188" x2="240" y2="188"/>
+            <line x1="48" y1="44" x2="48" y2="188"/>
+            <line x1="96" y1="44" x2="96" y2="188"/>
+            <line x1="144" y1="44" x2="144" y2="188"/>
+            <line x1="192" y1="44" x2="192" y2="188"/>
+            <line x1="240" y1="44" x2="240" y2="188"/>
+          </g>
+          <!-- 突出像素 (1,1) -->
+          <rect x="96" y="92" width="48" height="48" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.6"/>
+          <circle cx="120" cy="116" r="4" fill="#38bdf8"/>
+          <text x="151" y="113" fill="#38bdf8" font-size="11" font-family="JetBrains Mono, Consolas, monospace">P(1.5, 1.5)</text>
+          <text x="151" y="129" fill="#94a3b8" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace">格 (1, 1)</text>
+          <!-- 其他中心小点 -->
+          <g fill="#94a3b8">
+            <circle cx="72" cy="164" r="2.3"/><circle cx="120" cy="164" r="2.3"/><circle cx="168" cy="164" r="2.3"/><circle cx="216" cy="164" r="2.3"/>
+            <circle cx="72" cy="116" r="2.3"/><circle cx="168" cy="116" r="2.3"/><circle cx="216" cy="116" r="2.3"/>
+            <circle cx="72" cy="68" r="2.3"/><circle cx="120" cy="68" r="2.3"/><circle cx="168" cy="68" r="2.3"/><circle cx="216" cy="68" r="2.3"/>
+          </g>
+          <!-- 坐标轴 -->
+          <line x1="48" y1="188" x2="262" y2="188" stroke="#94a3b8" stroke-width="1.5"/>
+          <polygon points="264,188 256,184 256,192" fill="#94a3b8"/>
+          <line x1="48" y1="188" x2="48" y2="34" stroke="#94a3b8" stroke-width="1.5"/>
+          <polygon points="48,32 44,40 52,40" fill="#94a3b8"/>
+          <text x="266" y="192" fill="#94a3b8" font-size="11" font-family="JetBrains Mono, Consolas, monospace">+x</text>
+          <text x="30" y="42" fill="#94a3b8" font-size="11" font-family="JetBrains Mono, Consolas, monospace">+y</text>
+          <text x="22" y="203" fill="#e8eef8" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace">(0,0)</text>
+          <text x="70" y="203" fill="#94a3b8" font-size="10" font-family="JetBrains Mono, Consolas, monospace">0</text>
+          <text x="118" y="203" fill="#94a3b8" font-size="10" font-family="JetBrains Mono, Consolas, monospace">1</text>
+          <text x="166" y="203" fill="#94a3b8" font-size="10" font-family="JetBrains Mono, Consolas, monospace">2</text>
+          <text x="214" y="203" fill="#94a3b8" font-size="10" font-family="JetBrains Mono, Consolas, monospace">3</text>
+
+          <!-- 分割虚线 -->
+          <line x1="312" y1="22" x2="312" y2="202" stroke="rgba(148,163,184,0.28)" stroke-dasharray="4,4"/>
+
+          <!-- 右半：有向边 A -> B 半平面符号 -->
+          <text x="336" y="24" fill="#34d399" font-size="11.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">有向边 A→B 的左右半平面</text>
+          <!-- 左侧正向区域 -->
+          <polygon points="366,184 556,64 366,64" fill="rgba(52,211,153,0.10)"/>
+          <!-- 右侧负向区域 -->
+          <polygon points="366,184 556,64 556,184" fill="rgba(251,113,133,0.09)"/>
+          <!-- 有向边 A->B -->
+          <line x1="376" y1="178" x2="544" y2="72" stroke="#38bdf8" stroke-width="2.4"/>
+          <polygon points="546,71 534,72 540,81" fill="#38bdf8"/>
+          <circle cx="376" cy="178" r="4.5" fill="#e8eef8"/>
+          <circle cx="546" cy="71" r="4.5" fill="#e8eef8"/>
+          <text x="358" y="195" fill="#e8eef8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">A</text>
+          <text x="554" y="74" fill="#e8eef8" font-size="11.5" font-family="JetBrains Mono, Consolas, monospace">B</text>
+          <text x="378" y="96" fill="#34d399" font-size="11.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">E_AB(P) &gt; 0</text>
+          <text x="378" y="114" fill="#94a3b8" font-size="10.5">有向边左侧（CCW 内部）</text>
+          <text x="488" y="156" fill="#fb7185" font-size="11.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">E_AB(P) &lt; 0</text>
+          <text x="488" y="174" fill="#94a3b8" font-size="10.5">有向边右侧（外部）</text>
+          <text x="454" y="118" fill="#38bdf8" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace" transform="rotate(-32 454 118)">E_AB = 0</text>
+        </svg>
+      </section>
+
+      <section class="math-box def" id="def-bary">
+        <h2 class="math-box-title"><span class="tag">定义 5.2</span><span>三角形重心坐标（Barycentric Coordinates）</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>同时承担两项职责——判定像素中心是否落在三角形内，以及为深度、颜色、法线与纹理坐标提供统一的插值权重。</blockquote>
+        <p>设三角形 \((V_0, V_1, V_2)\) 非退化（\(\Delta = E_{01}(V_2) \neq 0\)）。对平面上任意一点 \(P\in\mathbb{R}^2\)，以三组对边函数与总有向面积的比值定义 \(P\) 的<strong>重心坐标</strong> \((\alpha, \beta, \gamma)\)：</p>
+        $$\alpha = \frac{E_{12}(P)}{\Delta}, \qquad \beta = \frac{E_{20}(P)}{\Delta}, \qquad \gamma = \frac{E_{01}(P)}{\Delta}.$$
+        <p>注意下标轮换：\(\alpha\) 对应顶点 \(V_0\)，分子是其对边 \(V_1\to V_2\) 的边函数 \(E_{12}(P)\)；\(\beta\) 对应 \(V_1\) 与对边 \(V_2\to V_0\)；\(\gamma\) 对应 \(V_2\) 与对边 \(V_0\to V_1\)。易检验在三顶点处分别取到 \((1,0,0)\)、\((0,1,0)\) 与 \((0,0,1)\)。</p>
+      </section>
+
+      <!-- ==================== PART 2: 引理与证明 ==================== -->
+      <h2 class="statement" id="part-lemma"><span class="label">PART 2</span>引理与证明</h2>
+
+      <section class="math-box prop" id="lemma-bary">
+        <h2 class="math-box-title"><span class="tag">引理 5.3</span><span>重心坐标的归一化、唯一仿射表示与绕序无关性</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 5.6 与引理 5.5（保证顺/逆时针覆盖判定一致，且任意仿射函数都可直接按权重 \(\alpha,\beta,\gamma\) 展开）。</blockquote>
+        <p>对任意非退化三角形 \((V_0, V_1, V_2)\) 及平面任意点 \(P\in\mathbb{R}^2\)，按定义 5.2 算出的 \((\alpha,\beta,\gamma)\) 恒满足：</p>
+        <ul class="def-list">
+          <li><span class="def-key">1. 归一化</span>\(\alpha + \beta + \gamma = 1\)。</li>
+          <li><span class="def-key">2. 唯一表示</span>\(P = \alpha V_0 + \beta V_1 + \gamma V_2\)；且若存在实数组 \((a,b,c)\) 满足 \(a+b+c=1\) 与 \(P = aV_0+bV_1+cV_2\)，则必有 \((a,b,c)=(\alpha,\beta,\gamma)\)。</li>
+          <li><span class="def-key">3. 绕序无关</span>交换任意两顶点顺序反转绕序（CCW \(\leftrightarrow\) CW）时，各顶点对应的重心权重值保持不变；\(P\) 落在三角形内部或边界上，当且仅当 \(\alpha \ge 0,\; \beta \ge 0,\; \gamma \ge 0\)。</li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>证明归一化 \(\alpha+\beta+\gamma=1\)。</strong>将三个分子按定义 5.1 写成二维行列式求和，并利用引理 2.7 的双线性性与反对称性拆开：</p>
+            $$E_{12}(P) + E_{20}(P) + E_{01}(P) = \det(V_2 - V_1,\, P - V_1) + \det(V_0 - V_2,\, P - V_2) + \det(V_1 - V_0,\, P - V_0).$$
+            <p>所有含 \(P\) 的项合并为 \(\det\bigl((V_2-V_1)+(V_0-V_2)+(V_1-V_0),\, P\bigr) = \det(\mathbf{0}, P) = 0\)；剩余常数项展开（利用 \(\det(V_i, V_i)=0\) 与反对称性）得：</p>
+            $$-\det(V_2, V_1) - \det(V_0, V_2) - \det(V_1, V_0) = \det(V_1, V_2) + \det(V_2, V_0) + \det(V_0, V_1).$$
+            <p>另一方面直接展开 \(\Delta = \det(V_1 - V_0,\, V_2 - V_0) = \det(V_1, V_2) - \det(V_1, V_0) - \det(V_0, V_2) = \det(V_1, V_2) + \det(V_0, V_1) + \det(V_2, V_0)\)，两式完全相等。两边同除 \(\Delta\neq 0\) 即得 \(\alpha+\beta+\gamma=1\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>证明唯一仿射表示。</strong>因 \(\Delta = \det(V_1-V_0,\, V_2-V_0)\neq 0\)，向量 \(u = V_1-V_0\) 与 \(v = V_2-V_0\) 线性无关，构成 \(\mathbb{R}^2\) 的一组基。故存在唯一实数对 \((b, c)\) 使 \(P - V_0 = b u + c v\)。两边分别与 \(u, v\) 取二维行列式：</p>
+            $$\det(u,\, P - V_0) = b\det(u,u) + c\det(u,v) = c\Delta \implies c = \frac{E_{01}(P)}{\Delta} = \gamma,$$
+            $$\det(P - V_0,\, v) = b\det(u,v) + c\det(v,v) = b\Delta.$$
+            <p>又因 \(E_{20}(P) = \det(-v,\; (P - V_0) - v) = -\det(v,\, P - V_0) = \det(P - V_0,\, v) = b\Delta\)，故 \(b = \frac{E_{20}(P)}{\Delta} = \beta\)。令 \(a = 1 - b - c\)，由 STEP 1 立得 \(a = \alpha\)，于是 \(P = (1-\beta-\gamma)V_0 + \beta V_1 + \gamma V_2 = \alpha V_0 + \beta V_1 + \gamma V_2\)，且因基分解 \((b,c)\) 唯一，三元组 \((\alpha,\beta,\gamma)\) 唯一。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>证明绕序无关与半空间覆盖。</strong>若将三角形由逆时针 \((V_0,V_1,V_2)\) 改为顺时针 \((V_0,V_2,V_1)\)，有向面积变为 \(\Delta' = \det(V_2-V_0,\,V_1-V_0) = -\Delta\)，同时三条有向边全部反向，使每个分子同步反号（例如 \(E_{21}(P) = -E_{12}(P)\)）。分子与分母负号相消，各顶点权重 \((\alpha,\beta,\gamma)\) 不变。由此无论输入顺时针还是逆时针，\(P\) 落在三角形内部或边界（凸组合条件）均等价于 \(\alpha,\beta,\gamma \ge 0\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="math-box prop" id="lemma-topleft">
+        <h2 class="math-box-title"><span class="tag">引理 5.4</span><span>共享边反号与左下原点 Top-Left 唯一归属</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 5.6（解决网格拼接时公共边像素的“零裂缝、零重复着色”严密判定）。</blockquote>
+        <p>设两个非退化三角形 \(T_1, T_2\) 共享一条公共边 \(AB\) 且分别位于直线 \(AB\) 两侧，并将两者均规范化为逆时针绕序（\(\Delta_1 &gt; 0,\; \Delta_2 &gt; 0\)）。在左下原点（\(+x\) 向右、\(+y\) 向上）坐标系下，定义非零有向边向量 \(e = (e_x, e_y)\) 为 <strong>Top-Left 边</strong>，当且仅当：</p>
+        $$\operatorname{isTopLeft}(e) \;\Longleftrightarrow\; (e_y &lt; 0) \;\lor\; \bigl(e_y = 0 \;\land\; e_x &lt; 0\bigr).$$
+        <p>则公共边在 \(T_1\) 与 \(T_2\) 中的有向边向量恰好相反，且两条相反边中<strong>有且仅有一条</strong>满足 \(\operatorname{isTopLeft}\)。</p>
+
+        <svg class="diagram-svg" viewBox="0 0 640 210" role="img" aria-label="左下原点 y 向上坐标系下逆时针三角形的 Top 边与 Left 边判定示意图">
+          <!-- 左图：单逆时针三角形四类边 -->
+          <text x="24" y="24" fill="#38bdf8" font-size="11.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">左下原点（+y 向上）逆时针边界方向</text>
+          <polygon points="74,56 236,56 196,174 74,174" fill="rgba(56,189,248,0.08)"/>
+          <!-- Top edge: right to left (ex < 0, ey = 0) -->
+          <line x1="236" y1="56" x2="80" y2="56" stroke="#34d399" stroke-width="2.6"/>
+          <polygon points="74,56 85,51 85,61" fill="#34d399"/>
+          <text x="98" y="46" fill="#34d399" font-size="11" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">Top 边: ey=0, ex&lt;0 ✓</text>
+
+          <!-- Left edge: top to bottom (ey < 0) -->
+          <line x1="74" y1="56" x2="74" y2="168" stroke="#34d399" stroke-width="2.6"/>
+          <polygon points="74,174 69,163 79,163" fill="#34d399"/>
+          <text x="14" y="114" fill="#34d399" font-size="10.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">Left 边</text>
+          <text x="14" y="130" fill="#34d399" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace">ey&lt;0 ✓</text>
+
+          <!-- Bottom edge: left to right (ex > 0, ey = 0) -->
+          <line x1="74" y1="174" x2="190" y2="174" stroke="#fb7185" stroke-width="2" stroke-dasharray="5,4"/>
+          <polygon points="196,174 185,169 185,179" fill="#fb7185"/>
+          <text x="76" y="193" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace">Bottom: ey=0, ex&gt;0 ✗</text>
+
+          <!-- Right edge: bottom to top (ey > 0) -->
+          <line x1="196" y1="174" x2="234" y2="62" stroke="#fb7185" stroke-width="2" stroke-dasharray="5,4"/>
+          <polygon points="236,56 227,65 237,68" fill="#fb7185"/>
+          <text x="224" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace">Right 边</text>
+          <text x="224" y="136" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, Consolas, monospace">ey&gt;0 ✗</text>
+
+          <line x1="318" y1="18" x2="318" y2="196" stroke="rgba(148,163,184,0.28)" stroke-dasharray="4,4"/>
+
+          <!-- 右图：共享斜边反向互补 -->
+          <text x="342" y="24" fill="#a78bfa" font-size="11.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">两逆时针三角形共享边：e 与 -e 互斥互补</text>
+          <polygon points="366,174 566,174 366,56" fill="rgba(56,189,248,0.10)" stroke="rgba(56,189,248,0.45)" stroke-width="1.2"/>
+          <polygon points="566,174 566,56 366,56" fill="rgba(167,139,250,0.10)" stroke="rgba(167,139,250,0.45)" stroke-width="1.2"/>
+
+          <!-- T1 斜边：向左上走 (ey > 0) 拒绝 -->
+          <line x1="556" y1="172" x2="378" y2="67" stroke="#fb7185" stroke-width="2" stroke-dasharray="4,3"/>
+          <polygon points="373,64 380,73 385,65" fill="#fb7185"/>
+          <text x="382" y="152" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">T1 (CCW)</text>
+          <text x="382" y="167" fill="#fb7185" font-size="10" font-family="JetBrains Mono, Consolas, monospace">斜边 ey&gt;0 → 压线拒绝</text>
+
+          <!-- T2 斜边：向右下走 (ey < 0) 接纳 -->
+          <line x1="376" y1="58" x2="554" y2="163" stroke="#34d399" stroke-width="2.4"/>
+          <polygon points="559,166 552,157 547,165" fill="#34d399"/>
+          <text x="476" y="79" fill="#a78bfa" font-size="11" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">T2 (CCW)</text>
+          <text x="454" y="95" fill="#34d399" font-size="10" font-family="JetBrains Mono, Consolas, monospace">斜边 ey&lt;0 → 压线接纳</text>
+
+          <!-- 压线像素中心示例 -->
+          <circle cx="466" cy="115" r="5" fill="#34d399"/>
+          <text x="424" y="196" fill="#94a3b8" font-size="10.5">共享边上任意 E=0 采样点只归 T2，不漏画也不重画</text>
+        </svg>
+
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>公共边在两个逆时针三角形中必然反向。</strong>设 \(T_1=(A,B,C)\) 已规范化为逆时针，则其第三顶点 \(C\) 满足 \(E_{AB}(C) = \Delta_1 &gt; 0\)（位于 \(A\to B\) 左侧）。因为 \(T_2\) 的第三顶点 \(D\) 位于直线 \(AB\) 另一侧，必有 \(E_{AB}(D) &lt; 0\)。由二维行列式反对称性得 \(E_{BA}(D) = -E_{AB}(D) &gt; 0\)，因此把 \(T_2\) 规范化为逆时针后，公共边在 \(T_2\) 内必然按 \(B\to A\) 遍历，边向量满足 \(e_2 = A - B = -e_1\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>分类讨论证明 \(e\) 与 \(-e\) 恰有一条满足 \(\operatorname{isTopLeft}\)。</strong>因公共边长度非零，\(e = (e_x, e_y)\neq(0,0)\)，穷举两种互斥情形：</p>
+            <p>• 若 \(e_y \neq 0\)：实数 \(e_y\) 与 \(-e_y\) 严格一正一负，恰有一个满足 \(y &lt; 0\)，且两者都不满足 \(y = 0\)。</p>
+            <p>• 若 \(e_y = 0\)：必有 \(e_x \neq 0\)，实数 \(e_x\) 与 \(-e_x\) 严格一正一负，恰有一个满足 \(y = 0 \land x &lt; 0\)。</p>
+            <p>由此，当采样点恰好落在公共边上（\(E_{AB}(P) = E_{BA}(P) = 0\)）且落在两三角形其余两条边的内侧时，采用“Top-Left 边允许 \(E \ge 0\)、其余边要求 \(E &gt; 0\)”的覆盖条件，该像素会被一侧接纳、同时被另一侧拒绝，既无裂缝也无重复着色。</p>
+          </div>
+        </div>
+        <p><strong>坐标系易错提醒：</strong>很多图形教材基于“左上角原点（\(+y\) 向下）”书写，此时逆时针绕行的 Left 边变成 \(e_y &gt; 0\)、Top 边变成 \(e_y = 0 \land e_x &gt; 0\)（若绕序同时取 CW 则再翻一次）。务必与本管线的<strong>左下原点（\(+y\) 向上）+ 规范化 CCW</strong> 严格对齐。</p>
+      </section>
+
+      <section class="math-box prop" id="lemma-persp">
+        <h2 class="math-box-title"><span class="tag">引理 5.5</span><span>透视投影下的屏幕空间仿射不变性与深度线性推论</span></h2>
+        <blockquote class="box-usage"><strong>服务于 →</strong> 问题 5.7（完整回答：为何颜色、法线与纹理坐标必须用 \(1/W_{\text{clip}}\) 透视校正，而投影深度 \(z_{\text{ndc}}\) 却必须直接屏幕线性插值）。</blockquote>
+        <p>设三维三角形位于观察空间某张不经过相机原点 \(O(0,0,0)\) 的平面上，所有点满足 \(z = W_{\text{clip}} &gt; 0\)（参见辨析 4.6），属性 \(A\) 在观察空间三角形平面上为线性函数。记屏幕空间任意覆盖点 \(P\) 的重心坐标为 \((\alpha,\beta,\gamma)\)，三顶点的原始齐次分量为 \(w_0, w_1, w_2 &gt; 0\)，则：</p>
+        <ul class="def-list">
+          <li><span class="def-key">1. 倒数深度与比值仿射</span>\(\dfrac{1}{w}\) 与 \(\dfrac{A}{w}\) 均是屏幕坐标 \((x_s, y_s)\) 的严格一次（仿射）函数。</li>
+          <li><span class="def-key">2. 透视校正插值公式</span>属性 \(A\) 在采样点 \(P\) 处的精确值为：
+            $$A(P) = \frac{\alpha \dfrac{A_0}{w_0} + \beta \dfrac{A_1}{w_1} + \gamma \dfrac{A_2}{w_2}}{\alpha \dfrac{1}{w_0} + \beta \dfrac{1}{w_1} + \gamma \dfrac{1}{w_2}}.$$
+          </li>
+          <li><span class="def-key">3. 深度线性推论</span>投影深度 \(z_{\text{ndc}}\) 本身已是屏幕坐标的严格一次函数，其精确值就是屏幕空间直接线性插值：
+            $$z_{\text{ndc}}(P) = \alpha\, z_{\text{ndc},0} + \beta\, z_{\text{ndc},1} + \gamma\, z_{\text{ndc},2}.$$
+          </li>
+        </ul>
+        <div class="proof-box">
+          <span class="proof-label">证明</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>证明 \(\frac{1}{w}\) 在屏幕空间仿射线性。</strong>观察空间中不经过原点的三角形平面可写为 \(p X + q Y + r Z = 1\)（\(p,q,r\) 为平面常数）。由定义 4.1 与问题 4.3，透视除法后的横纵坐标与屏幕坐标之间为可逆一次变换：</p>
+            $$\frac{X}{Z} = \frac{1}{s_x}\!\left(\frac{2x_s}{W_{\text{px}}} - 1\right), \qquad \frac{Y}{Z} = \frac{1}{s_y}\!\left(\frac{2y_s}{H_{\text{px}}} - 1\right),$$
+            <p>即 \(X/Z\) 与 \(Y/Z\) 都是 \((x_s, y_s)\) 的一次函数。将平面方程两边同除以 \(Z = w &gt; 0\)：</p>
+            $$\frac{1}{w} = p\,\frac{X}{Z} + q\,\frac{Y}{Z} + r.$$
+            <p>右端为两个屏幕一次函数的线性组合加常数，故 \(\frac{1}{w}\) 是 \((x_s, y_s)\) 的严格一次函数。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>证明 \(\frac{A}{w}\) 在屏幕空间同样仿射线性。</strong>任意在三维三角形平面上线性变化的属性可表为 \(A(X,Y,Z) = a_0 + a_1 X + a_2 Y + a_3 Z\)。两边同除以 \(Z = w\)：</p>
+            $$\frac{A}{w} = a_0\,\frac{1}{w} + a_1\,\frac{X}{Z} + a_2\,\frac{Y}{Z} + a_3.$$
+            <p>由 STEP 1，右端每一项均为 \((x_s, y_s)\) 的一次函数，故 \(\frac{A}{w}\) 也是 \((x_s, y_s)\) 的严格一次函数。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>用重心坐标联立求解 \(A(P)\)。</strong>对任何屏幕一次函数 \(f(x_s, y_s) = c_0 + c_1 x_s + c_2 y_s\)，代入引理 5.3 的 \(P = \alpha V_0 + \beta V_1 + \gamma V_2\) 与 \(\alpha+\beta+\gamma=1\)，立得 \(f(P) = \alpha f(V_0) + \beta f(V_1) + \gamma f(V_2)\)。分别取 \(f = \frac{1}{w}\) 与 \(f = \frac{A}{w}\)：</p>
+            $$\frac{1}{w(P)} = \frac{\alpha}{w_0} + \frac{\beta}{w_1} + \frac{\gamma}{w_2}, \qquad \frac{A(P)}{w(P)} = \alpha\frac{A_0}{w_0} + \beta\frac{A_1}{w_1} + \gamma\frac{A_2}{w_2}.$$
+            <p>两式相除消去 \(w(P)\)，即得透视校正公式。特别地，当三顶点等深（\(w_0=w_1=w_2\)）时，公共因子 \(1/w_0\) 约去，公式自然退化为普通线性插值 \(\alpha A_0 + \beta A_1 + \gamma A_2\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 4</span><strong>导出深度线性推论。</strong>回看问题 4.4 解出的深度映射公式：</p>
+            $$z_{\text{ndc}} = \frac{z_f}{z_f - z_n} - \frac{z_n z_f}{z_f - z_n}\cdot\frac{1}{w}.$$
+            <p>它本身已经是 \(\frac{1}{w}\) 的一次函数。结合 STEP 1，\(z_{\text{ndc}}\) 已经直接是屏幕坐标 \((x_s, y_s)\) 的严格一次函数，因此用屏幕重心坐标线性插值 \(\alpha z_{\text{ndc},0} + \beta z_{\text{ndc},1} + \gamma z_{\text{ndc},2}\) 恰好给出精确投影深度。若误把 \(z_{\text{ndc}}\) 再除以 \(w\) 做校正，反而会引入多余的 \(1/w^2\) 扭曲。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3: 图形学问题与求解 ==================== -->
+      <h2 class="statement" id="part-app"><span class="label">PART 3</span>图形学问题与求解</h2>
+
+      <section class="math-box prob" id="prob-coverage">
+        <h2 class="math-box-title"><span class="tag">问题 5.6</span><span>单三角形覆盖判定、AABB 裁剪与共享边无缝光栅化</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>光栅化器接收屏幕空间三顶点 \((V_0, V_1, V_2)\) 后，确定哪些整数像素 \((i, j)\) 生成片元，并计算出每个片元的精确重心坐标 \((\alpha, \beta, \gamma)\)。</blockquote>
+        <ul class="cond-list">
+          <li><span class="def-key">已知</span>帧缓冲尺寸 \(W_{\text{px}}, H_{\text{px}}\) 与屏幕空间三顶点 \(V_0, V_1, V_2\)（所有浮点属性有限，且 \(w_0, w_1, w_2 &gt; 0\)）。</li>
+          <li><span class="def-key">约束 1</span>退化三角形（\(\Delta = 0\)）直接早退，不写任何像素；输入顺时针（\(\Delta &lt; 0\)）与逆时针（\(\Delta &gt; 0\)）的覆盖集合与插值结果必须完全一致。</li>
+          <li><span class="def-key">约束 2</span>顶点超出屏幕范围时，只裁剪像素遍历包围盒（AABB），同时保持原始三角形重心坐标不变。</li>
+          <li><span class="def-key">约束 3</span>任意共享水平、垂直或斜边的相邻三角形，在公共边上做到零裂缝、零重复着色。</li>
+        </ul>
+
+        <div class="proof-box">
+          <span class="proof-label">求解步骤</span>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 1</span><strong>有向面积与绕序规范化。</strong>按定义 5.1 算 \(\Delta = E_{01}(V_2)\)。若 \(\Delta = 0\) 直接返回；若 \(\Delta &lt; 0\)，交换 \(V_1\) 与 \(V_2\) 并取 \(\Delta \leftarrow -\Delta\)（引理 5.3 已证权重与顶点绑定关系不变），此后三角形严格满足逆时针且 \(\Delta &gt; 0\)。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 2</span><strong>整数包围盒（AABB）求交裁剪。</strong>取三顶点屏幕坐标的最小/最大包络，并与合法整数索引区间 \([0, W_{\text{px}}-1]\times[0, H_{\text{px}}-1]\) 求交：</p>
+            $$i_{\min} = \max\bigl(0,\; \lfloor\min_k V_{k,x}\rfloor\bigr),\quad i_{\max} = \min\bigl(W_{\text{px}}-1,\; \lfloor\max_k V_{k,x}\rfloor\bigr),$$
+            $$j_{\min} = \max\bigl(0,\; \lfloor\min_k V_{k,y}\rfloor\bigr),\quad j_{\max} = \min\bigl(H_{\text{px}}-1,\; \lfloor\max_k V_{k,y}\rfloor\bigr).$$
+            <p><strong>关键边界：</strong>这一步只缩小循环范围，<strong>绝不改动原顶点 \(V_0, V_1, V_2\)</strong>。否则三角形被压扁进屏幕边框后，全部重心坐标和纹理比例都会发生整体畸变。</p>
+          </div>
+          <div class="proof-step">
+            <p><span class="step-badge">STEP 3</span><strong>像素中心 Top-Left 覆盖测试与重心权重。</strong>预计算三条逆时针有向边 \(e_{12}=V_2-V_1,\; e_{20}=V_0-V_2,\; e_{01}=V_1-V_0\) 的 \(\operatorname{isTopLeft}\) 标志（引理 5.4）。对包围盒内每个整数像素 \((i, j)\)，取中心 \(P=(i+0.5, j+0.5)\) 计算 \(E_{12}(P), E_{20}(P), E_{01}(P)\)：三条边均满足“\(E &gt; 0\)，或 \(E = 0\) 且为 Top-Left 边”时，该像素被覆盖，且直接复用这三个已算出的边函数除以 \(\Delta\) 得到重心坐标 \((\alpha,\beta,\gamma)\)。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="stage" id="lab-raster">
+        <div class="controls">
+          <div>
+            <p class="kicker">实验 5A · 像素网格、重心坐标与 Top-Left 规则</p>
+            <h2>拖拽顶点，观察覆盖、重心与共享边</h2>
+            <p>在 \(14\times 10\) 左下原点像素网格上拖动顶点。悬停任意格子可查看采样中心 \((i+0.5, j+0.5)\) 的边函数与重心面积比；切到“共享边对比”可亲眼验证 Top-Left 如何消除重绘与裂缝。</p>
+          </div>
+
+          <div class="presets" id="rasterPresetsSingle">
+            <button class="preset-btn active" id="btnPresetStd">标准三角形</button>
+            <button class="preset-btn" id="btnPresetFlip">翻转绕序 CW↔CCW</button>
+            <button class="preset-btn" id="btnPresetEdge">压线采样</button>
+            <button class="preset-btn" id="btnPresetClip">越界 AABB</button>
+            <button class="preset-btn" id="btnPresetDegen">退化 Δ=0</button>
+          </div>
+
+          <div class="presets" id="rasterPresetsShared" style="display:none;">
+            <button class="preset-btn active" id="btnSharedDiag">共享斜边</button>
+            <button class="preset-btn" id="btnSharedHoriz">共享水平边</button>
+            <button class="preset-btn" id="btnSharedVert">共享垂直边</button>
+          </div>
+
+          <div class="presets">
+            <button class="preset-btn active" id="btnSnapHalf">顶点吸附半格 (0.5)</button>
+          </div>
+
+          <p id="rasterOut" class="readout" aria-live="polite"></p>
+        </div>
+
+        <div class="stage-viewport">
+          <div class="viewport-bar">
+            <div class="presets">
+              <button class="preset-btn active" id="btnModeSingle">1. 单三角形与重心</button>
+              <button class="preset-btn" id="btnModeShared">2. 共享边 Top-Left 对比</button>
+            </div>
+            <div class="presets" id="ruleBar" style="display:none;">
+              <button class="preset-btn active" id="btnRuleTL">Top-Left</button>
+              <button class="preset-btn" id="btnRuleGE">全部 ≥ 0</button>
+              <button class="preset-btn" id="btnRuleGT">全部 &gt; 0</button>
+            </div>
+          </div>
+          <canvas id="rasterCanvas" width="640" height="470" aria-label="左下原点像素网格光栅化与 Top-Left 规则交互实验"></canvas>
+        </div>
+      </section>
+
+      <section class="math-box prob" id="prob-interp">
+        <h2 class="math-box-title"><span class="tag">问题 5.7</span><span>透视校正属性插值、线性深度与片元输出边界</span></h2>
+        <blockquote class="box-usage"><strong>何时用到：</strong>覆盖判定通过后，将三个顶点的深度、颜色、法线与纹理坐标插值为当前像素的完整片元（Fragment），再量化写入帧缓冲。</blockquote>
+        <p>由引理 5.5 直接得出光栅化阶段各属性的插值分工与输出契约：</p>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>片元属性</th>
+                <th>插值公式</th>
+                <th>依据与工程边界</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>投影深度</strong> <code>Depth</code> (\(z_{\text{ndc}}\))</td>
+                <td>\(\alpha z_0 + \beta z_1 + \gamma z_2\)（屏幕线性）</td>
+                <td>引理 5.5 推论：\(z_{\text{ndc}}\) 已是 \(1/w\) 的一次函数，在屏幕空间直接线性插值即精确。</td>
+              </tr>
+              <tr>
+                <td><strong>颜色 / 纹理坐标</strong> <code>Color</code>, <code>TexCoord</code></td>
+                <td>\(\dfrac{\alpha\frac{A_0}{w_0}+\beta\frac{A_1}{w_1}+\gamma\frac{A_2}{w_2}}{\alpha\frac{1}{w_0}+\beta\frac{1}{w_1}+\gamma\frac{1}{w_2}}\)</td>
+                <td>引理 5.5：消除透视斜面上的属性错位；当 \(w_0=w_1=w_2\) 时自动退化为普通线性插值。</td>
+              </tr>
+              <tr>
+                <td><strong>表面法线</strong> <code>Normal</code></td>
+                <td>同上采用 \(1/w\) 透视校正，<strong>不在此处归一化</strong></td>
+                <td>插值后的法线长度可能略小于 \(1\)；光栅化阶段原样保留插值向量，由具体片元着色器按需归一化。</td>
+              </tr>
+              <tr>
+                <td><strong>像素量化输出</strong> <code>FrameBuffer</code></td>
+                <td>浮点 RGBA 截断到 \([0,1]\) 后量化为 8 位字节</td>
+                <td>无 Alpha 混合时直接按 \(j\cdot W_{\text{px}} + i\) 覆写颜色缓冲；越界写入应显式报错拦截。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>实现效率提示：</strong>在三角形循环开始前，预先算出三个顶点的 \(invW_k = 1/w_k\) 以及预除后的 \(A_k\cdot invW_k\)；每个像素只需做一次标量线性插值算出 \(invW(P) = \alpha\,invW_0 + \beta\,invW_1 + \gamma\,invW_2\)，再乘一次倒数 \(w(P) = 1 / invW(P)\)，即可同时还原所有属性。</p>
+      </section>
+
+      <section class="stage" id="lab-persp">
+        <div class="controls">
+          <div>
+            <p class="kicker">实验 5B · 透视校正插值 vs 屏幕线性插值</p>
+            <h2>拉大近远深度比，看清斜面折断与 1/w 校正</h2>
+            <p>上方为同一块透视倾斜四边形（沿对角线拆成两块三角形）：左侧直接用屏幕重心线性插值，右侧用 \(1/w\) 透视校正。下方同步绘制沿中轴屏幕进度 \(s\in[0,1]\) 的属性曲线与深度直线。</p>
+          </div>
+
+          <div class="presets">
+            <button class="preset-btn" id="btnDepthEqual">平行等深 (1 : 1)</button>
+            <button class="preset-btn" id="btnDepthMid">中等倾斜 (1 : 3)</button>
+            <button class="preset-btn active" id="btnDepthSteep">大斜角地板 (1 : 6)</button>
+          </div>
+
+          <div class="control-grid">
+            <div>
+              <label>近端深度 \(w_0\)：<span id="w0Val">1.2</span></label>
+              <input id="w0Slider" type="range" min="1.0" max="4.0" step="0.1" value="1.2">
+            </div>
+            <div>
+              <label>远端深度 \(w_1\)：<span id="w1Val">7.2</span></label>
+              <input id="w1Slider" type="range" min="1.0" max="12.0" step="0.2" value="7.2">
+            </div>
+          </div>
+
+          <div>
+            <label>剖面采样位置 \(s\)：<span id="probeVal">0.50</span>（也可直接在下方曲线拖动）</label>
+            <input id="probeSlider" type="range" min="0.00" max="1.00" step="0.01" value="0.50">
+          </div>
+
+          <p id="perspOut" class="readout" aria-live="polite"></p>
+        </div>
+
+        <div class="stage-viewport">
+          <div class="viewport-bar">
+            <div class="presets">
+              <button class="preset-btn active" id="btnTexChecker">棋盘格 UV</button>
+              <button class="preset-btn" id="btnTexColor">双色渐变</button>
+            </div>
+            <div class="presets">
+              <button class="preset-btn active" id="btnShowDiag">显示对角线</button>
+            </div>
+          </div>
+          <canvas id="perspCanvas" width="640" height="490" aria-label="透视校正插值与屏幕空间线性插值棋盘格及 1D 曲线对比实验"></canvas>
+        </div>
+      </section>
+
+      <nav class="chapter-pager" aria-label="章节翻页">
+        <a href="projection.html">
+          <span class="pager-dir">← 上一章</span>
+          <span class="pager-title">4. 投影与视口</span>
+        </a>
+        <a class="next" href="index.html">
+          <span class="pager-dir">返回总览 →</span>
+          <span class="pager-title">管线目录</span>
+        </a>
+      </nav>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="js/canvas-kit.js?v=5"></script>
+  <script defer src="js/rasterization.js?v=1"></script>
+  <script>
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "\\(", right: "\\)", display: false }
+      ]
+    });
+  </script>
+</body>
+</html>
